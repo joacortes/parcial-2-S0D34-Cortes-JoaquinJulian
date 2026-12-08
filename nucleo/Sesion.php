@@ -62,11 +62,25 @@ class Sesion
         unset($_SESSION[$clave]);
     }
 
-    // Regenera el id de sesión (lo usará el login al autenticar; todavía no hay login).
+    // Regenera el id de sesión (lo usa el login al autenticar, Tarea 41).
     public static function regenerarId(): bool
     {
         self::iniciar();
         return session_regenerate_id(true);
+    }
+
+    // Destruye la sesión por completo: vacía los datos, borra la cookie y destruye
+    // el almacén del servidor. La usa el logout (Tarea 41).
+    public static function destruir(): void
+    {
+        self::iniciar();
+        $_SESSION = [];
+        if (ini_get('session.use_cookies')) {
+            $params = session_get_cookie_params();
+            setcookie(session_name(), '', time() - 42000,
+                $params['path'], $params['domain'], $params['secure'], $params['httponly']);
+        }
+        session_destroy();
     }
 
     // Guarda un mensaje flash para mostrarlo tras un redirect (patrón PRG).

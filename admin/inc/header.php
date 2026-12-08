@@ -1,6 +1,9 @@
 <?php
 
 require_once __DIR__ . '/../../config/config.php';
+require_once __DIR__ . '/../../nucleo/Auth.php';
+
+$usuarioHeader = Auth::usuarioActual();
 
 ?>
 
@@ -19,4 +22,7 @@ require_once __DIR__ . '/../../config/config.php';
                 <span aria-hidden="true"></span>
             </button>
             <span class="admin-topbar-titulo">City Farmac</span>
+            <?php if ($usuarioHeader !== null): ?>
+                <span><?php echo htmlspecialchars((string) $usuarioHeader['nombre'], ENT_QUOTES, 'UTF-8'); ?><?php echo !empty($usuarioHeader['perfil_nombre']) ? ' (' . htmlspecialchars((string) $usuarioHeader['perfil_nombre'], ENT_QUOTES, 'UTF-8') . ')' : ''; ?></span>
+            <?php endif; ?>
         </header>

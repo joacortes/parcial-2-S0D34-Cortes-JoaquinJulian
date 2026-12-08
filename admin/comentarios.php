@@ -10,6 +10,10 @@ require_once __DIR__ . '/../nucleo/Csrf.php';
 require_once __DIR__ . '/../validacion/Validador.php';
 Sesion::iniciar();
 
+// Autorización centralizada (Tarea 41): sin sesión -> login; sin permiso -> 403.
+require_once __DIR__ . '/../nucleo/Auth.php';
+Auth::requerirSeccion('comentarios');
+
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../modelos/Comentario.php';
 require_once __DIR__ . '/../modelos/Producto.php';

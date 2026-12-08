@@ -12,6 +12,10 @@ require_once __DIR__ . '/../nucleo/Sesion.php';
 require_once __DIR__ . '/../nucleo/Csrf.php';
 Sesion::iniciar();
 
+// Autorización centralizada (Tarea 41): sin sesión -> login; sin permiso -> 403.
+require_once __DIR__ . '/../nucleo/Auth.php';
+Auth::requerirSeccion('categorias');
+
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../modelos/Categoria.php';
 

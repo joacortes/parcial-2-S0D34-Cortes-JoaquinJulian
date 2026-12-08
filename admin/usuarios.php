@@ -1,4 +1,8 @@
 <?php
+// Guard centralizado (Tarea 41): el ABM funcional llega en la tarea siguiente.
+require_once __DIR__ . '/../nucleo/Auth.php';
+Auth::requerirSeccion('usuarios');
+
 require_once 'inc/header.php';
 require_once 'inc/sidebar.php';
 ?>

@@ -87,7 +87,7 @@ new PDO("mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4", $use
 
 - **Sitio público:** `http://localhost/<carpeta>/index.php`
 - **Panel:** `http://localhost/<carpeta>/admin/index.php`
-- **Login (maquetado, sin autenticación real):** `admin/login.php`. **No hay control de acceso** (la autenticación se implementa en la tarea siguiente; los usuarios/perfiles ya existen en la base).
+- **Login y registro funcionales:** `admin/login.php`, `admin/registro.php` (POST + CSRF + `password_verify`/`password_hash`, sesión con id regenerado). El panel está **protegido por perfiles** (`nucleo/Auth.php`): sin sesión → login; sin permiso por sección → **403**. El registro crea usuarios **sin perfil** (un administrador debe asignarlo después). **Logout:** botón en el menú (solo POST + CSRF). Los ABM de usuarios/perfiles se implementan en la tarea siguiente (sus pantallas son maqueta protegida).
 
 ### Usuarios de prueba (Instancia 3, solo desarrollo/evaluación)
 
@@ -133,6 +133,11 @@ new PDO("mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4", $use
 │   └── DER.svg               # DER en imagen
 ├── modelos/                  # acceso a datos, una clase por entidad (PDO preparado; sin SQL en vistas)
 │   ├── Categoria.php  Marca.php  Producto.php  Comentario.php
+│   └── Usuario.php  Perfil.php  Seccion.php   # Instancia 3 (hash solo interno)
+├── controladores/
+│   └── AuthControlador.php   # login/registro/logout (capas: ruta -> controlador -> modelo/validador -> vista)
+├── vistas/admin/             # login.php registro.php 403.php (solo presentación)
+
 ├── inc/
 │   ├── header.php  footer.php # header con menú dinámico (<details>/<summary>); footer
 │   ├── producto-card.php      # tarjeta reutilizable
@@ -163,7 +168,7 @@ new PDO("mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4", $use
 - **Marcas:** listado; alta; modificar; activar/inactivar; nombre único.
 - **Productos:** listado (incl inactivos; JOIN); filtros cat+sub; alta/modificar; **imagen** + **vista previa dinámica**; activar/inactivar; acceso a comentarios; validaciones servidor.
 - **Comentarios:** moderación listado; filtro producto + estado; aprobar/desaprobar; **no editar/borrar**.
-- `usuarios`, `perfiles`, `login`, `registro`: **solo maquetado instancia-1.**
+- `usuarios`, `perfiles`: **solo maquetado** (protegidos por permiso; ABM funcional en la tarea siguiente). `login`/`registro`: funcionales (Tarea 41).
 
 ## Validaciones y seguridad
 
