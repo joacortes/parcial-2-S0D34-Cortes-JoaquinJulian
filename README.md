@@ -49,12 +49,13 @@ cd <carpeta-del-proyecto>
 
 ### 4. Base de datos
 1. Crear/levantar MySQL/MariaDB.
-2. **Crear la base + tablas** ejecutando **`sql/esquema.sql`**.
-   - phpMyAdmin: `http://localhost/phpmyadmin` → **Import** → `sql/esquema.sql` (SQL, `utf8mb4`).
-   - CLI: `mysql -u root city_farmac < sql/esquema.sql`. (La base `city_farmac` se crea con `CREATE DATABASE IF NOT EXISTS`.)
-3. **Cargar datos de prueba** ejecutando **`sql/seed.sql`** **una sola vez sobre tablas vacías**.
-   - phpMyAdmin **Import** → `sql/seed.sql`.
-   - CLI: `mysql -u root city_farmac < sql/seed.sql`.
+2. **Crear la base con el nombre que se desee** y **seleccionarla** (phpMyAdmin: menú izquierdo; o `CREATE DATABASE <nombre> CHARACTER SET utf8mb4`). Los scripts **no** contienen `CREATE DATABASE` ni `USE`: funcionan con cualquier nombre de base sin editarlos.
+3. **Crear las tablas** ejecutando **`sql/esquema.sql`** sobre la base ya seleccionada.
+   - phpMyAdmin: seleccionar la base → **Import** → `sql/esquema.sql` (SQL, `utf8mb4`).
+   - CLI: `mysql -u root <nombre_de_la_base> < sql/esquema.sql`.
+4. **Cargar datos de prueba** ejecutando **`sql/seed.sql`** **una sola vez sobre tablas vacías**, también con la base seleccionada.
+   - phpMyAdmin: con la base seleccionada → **Import** → `sql/seed.sql`.
+   - CLI: `mysql -u root <nombre_de_la_base> < sql/seed.sql`.
    - No incluye `DROP`/`DELETE`/`TRUNCATE`.
 4. **Seeds mínimos:** 3+ categorías principales + 2 subcategorías cada una, 5+ marcas, 20+ productos (destacados/no, activos/no), 30 comentarios (aprobados + pendientes); incluye inactivos para reglas de visibilidad. Imágenes seed versionadas en `assets/img`.
 

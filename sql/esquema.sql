@@ -1,26 +1,24 @@
 /* =====================================================================
-   City Farmac - Esquema de la base de datos (Instancia 2)
+   City Farmac - Esquema de la base de datos (Instancias 2 y 3)
    Motor: MySQL 8.4 / MariaDB 10.4  |  InnoDB  |  utf8mb4 / utf8mb4_unicode_ci
-   Base: city_farmac
+   Base: la que se seleccione previamente (cualquier nombre; sin CREATE DATABASE ni USE).
 
-   - Crea la base si no existe; NO usa DROP DATABASE ni instrucciones destructivas.
+   - Debe importarse sobre una base previamente creada y seleccionada; sin nombre fijo.
+   - NO usa DROP DATABASE ni instrucciones destructivas.
    - Crea las 4 tablas en orden de dependencias.
    - Claves foraneas ON UPDATE RESTRICT ON DELETE RESTRICT (las bajas son logicas).
    - Bajas logicas: activo / aprobado. No se borran registros fisicamente.
    - NO se crean tablas de usuarios/perfiles/permisos (Instancia 3).
 
-   Para ejecutar (despues de revisar): phpMyAdmin -> Importar este archivo,
-   o  mysql -u root city_farmac < sql/esquema.sql   (crea la base si no existe).
+   Para ejecutar (despues de revisar): crear la base con el nombre elegido,
+   seleccionarla en phpMyAdmin y luego Importar este archivo,
+   o  mysql -u root <nombre_de_la_base> < sql/esquema.sql
    Este script NO se ejecuta ahora; se importa manualmente.
    ===================================================================== */
 
-/* Crear la base de datos si no existe (utf8mb4) */
-CREATE DATABASE IF NOT EXISTS city_farmac
-    CHARACTER SET utf8mb4
-    COLLATE utf8mb4_unicode_ci;
-
-/* Seleccionar la base de datos */
-USE city_farmac;
+/* Sin CREATE DATABASE ni USE: la base debe estar creada y seleccionada
+   previamente (phpMyAdmin: elegir la base; CLI: mysql -u root <base>).
+   Asi el script funciona con cualquier nombre de base, sin editarlo. */
 
 /* Codificacion para esta sesion */
 SET NAMES utf8mb4;

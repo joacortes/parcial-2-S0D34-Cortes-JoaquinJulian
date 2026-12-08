@@ -1,6 +1,6 @@
 /* =====================================================================
    City Farmac - Datos de prueba (seed) - Instancia 2
-   MariaDB 10.4  |  base city_farmac
+   MariaDB 10.4 / MySQL 8.4  |  base previamente creada y seleccionada (cualquier nombre)
 
    REQUISITOS CUMPLIDOS:
    - >=3 categorias principales + >=2 subcategorias por cada principal
@@ -26,7 +26,9 @@
    Este script NO se ejecuta ahora; se importa manualmente desde phpMyAdmin.
    ===================================================================== */
 
-USE city_farmac;
+/* Sin USE: la base debe estar creada y seleccionada previamente
+   (phpMyAdmin: elegir la base; CLI: mysql -u root <base>).
+   Asi el script funciona con cualquier nombre de base, sin editarlo. */
 
 SET NAMES utf8mb4;
 

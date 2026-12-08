@@ -14,6 +14,7 @@ require_once __DIR__ . '/../modelos/Producto.php';
 require_once __DIR__ . '/../modelos/Categoria.php';
 require_once __DIR__ . '/../modelos/Marca.php';
 require_once __DIR__ . '/../inc/imagenes.php';
+require_once __DIR__ . '/../validacion/ProductoValidador.php';
 
 // ---- token CSRF ----
 if (empty($_SESSION['csrf_token'])) {
@@ -40,6 +41,7 @@ $activoForm = 1;
 
 $mensaje = null;   // null -> no alerta vacía
 $tipo = 'exito';
+$errores = [];     // errores de validación acumulados (campo => mensaje); alert.php los lista todos juntos
 
 $filas = []; $categorias = []; $marcas = []; $subcategoriasFiltro = [];
 
@@ -113,7 +115,7 @@ try {
             $editarId = null;
             if ($accion === 'modificar') {
                 $editarId = idValido($_POST['id'] ?? null);
-                if ($editarId === null) { $mensaje = 'Identificador de producto inválido.'; $tipo = 'error'; }
+                if ($editarId === null) { $errores['id'] = 'Identificador de producto inválido.'; }
             }
 
             // imagen ACTUAL (para conservar en modificación si no se sube una nueva)
@@ -124,42 +126,66 @@ try {
                 $imagenForm = $imagenActual ?? $imagenForm;   // para preview
             }
 
-            // ---- validación de los DEMÁS campos ANTES de guardar físicamente una imagen ----
-            $error = null;
-            if ($tipo !== 'error') {
-                $error = validarProducto($nombreForm, $descripcionForm, $modeloForm, $precioForm, $marcaForm, $categoriaForm, $subcategoriaForm, $destacadoForm, $categoria, $marca);
-                if ($error !== null) { $mensaje = $error; $tipo = 'error'; }
-            }
+            // ---- validación completa: TODOS los errores juntos (corrección Instancia 3) ----
+            // Campos vía ProductoValidador (validacion/); la imagen se suma a la misma lista
+            // SIN moverla todavía: validarImagen() no toca el directorio definitivo.
+            $validador = new ProductoValidador($categoria, $marca);
+            $errores = array_merge($errores, $validador->validar([
+                'nombre'            => $nombreForm,
+                'descripcion'       => $descripcionForm,
+                'modelo'            => $modeloForm,
+                'precio'            => $precioForm,
+                'categoria_id'      => $categoriaForm,
+                'subcategoria_id'   => $subcategoriaForm,
+                'marca_id'          => $marcaForm,
+                'destacado'         => $destacadoForm,
+            ]));
 
-            // ---- procesamiento de imagen (CSRF ya validado antes) ----
+            $directorioImg = __DIR__ . '/../assets/img';
+            $archivo = $_FILES['imagen'] ?? null;
+            $subioArchivo = is_array($archivo) && (($archivo['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE);
+            $imagenTmpValidado = null;   // temporal ya validado, listo para mover SOLO si no hay errores
+            $imagenExtension = null;
+            if ($subioArchivo) {
+                [$okImg, $errorImg, $extImg, $tmpImg] = validarImagen($archivo);
+                if (!$okImg) {
+                    $errores['imagen'] = $errorImg . ' Volvé a seleccionar el archivo.';
+                } else {
+                    $imagenTmpValidado = $tmpImg;
+                    $imagenExtension = $extImg;
+                }
+            } elseif ($accion === 'crear') {
+                // alta: imagen obligatoria (se suma a la misma lista de errores)
+                $errores['imagen'] = 'La imagen es obligatoria. Seleccioná un archivo JPEG, PNG o WebP. Volvé a seleccionar el archivo.';
+            }
+            // Si el formulario tiene errores, el archivo subido válido tampoco se guarda:
+            // el navegador no puede repoblar el input file, así que se avisa que hay que re-seleccionarlo.
+            if (!empty($errores) && $subioArchivo && !isset($errores['imagen'])) {
+                $errores['imagen'] = 'La imagen seleccionada no se guardó porque el formulario tiene errores. Volvé a seleccionarla.';
+            }
+            if (!empty($errores)) { $tipo = 'error'; }
+
+            // ---- persistencia: solo sin errores. Recién acá se mueve la imagen validada. ----
             $imagenNombre = null;       // nombre a guardar en BD
             $imagenNuevaCreada = null;  // ruta del archivo nuevo a limpiar si falla la BD
-            if ($tipo !== 'error') {
-                $directorioImg = __DIR__ . '/../assets/img';
-                $archivo = $_FILES['imagen'] ?? null;
-                $subioArchivo = is_array($archivo) && (($archivo['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE);
-
+            if (empty($errores)) {
                 if ($subioArchivo) {
-                    // hay archivo -> validar + mover (solo tras validar los demás campos)
-                    [$okImg, $nombreImg, $errorImg, $creadoImg] = procesarImagen($archivo, $directorioImg);
-                    if (!$okImg) {
-                        $mensaje = $errorImg . ' Volvé a seleccionar el archivo.'; $tipo = 'error';   // no se guarda; re-seleccionar
+                    [$okGuardar, $nombreImg, $errorGuardar, $creadoImg] = guardarImagenValidada($imagenTmpValidado, $directorioImg, $imagenExtension);
+                    if (!$okGuardar) {
+                        $errores['imagen'] = $errorGuardar . ' Volvé a seleccionar el archivo.';
+                        $tipo = 'error';
                     } else {
                         $imagenNombre = $nombreImg;
                         $imagenNuevaCreada = $creadoImg;
                         $imagenForm = $nombreImg;
                     }
-                } elseif ($accion === 'crear') {
-                    // alta: imagen obligatoria
-                    $mensaje = 'La imagen es obligatoria. Seleccioná un archivo JPEG, PNG o WebP. Volvé a seleccionar el archivo.'; $tipo = 'error';
                 } else {
                     // modificación sin nueva imagen: conservar la actual
                     $imagenNombre = $imagenActual;
                 }
             }
 
-            // ---- persistencia ----
-            if ($tipo !== 'error') {
+            if (empty($errores)) {
                 $categoriaEfectiva = $subcategoriaForm ?? $categoriaForm;
                 try {
                     if ($accion === 'crear') {
@@ -413,13 +439,6 @@ function leerTexto($valor): string
     return is_string($valor) ? $valor : '';
 }
 
-// ¿subcategoría $sub pertenece a la principal $padre?
-function subPertenece(Categoria $categoria, int $sub, int $padre): bool
-{
-    $c = $categoria->obtenerPorId($sub);
-    return $c !== null && $c['categoria_padre_id'] !== null && (int) $c['categoria_padre_id'] === $padre;
-}
-
 function filtroQuery(?int $categoria, ?int $subcategoria): string
 {
     $q = [];
@@ -428,47 +447,8 @@ function filtroQuery(?int $categoria, ?int $subcategoria): string
     return empty($q) ? '' : '?' . implode('&', $q);
 }
 
-// validación servidor completa; null si ok, string error si no (sin SQL)
-function validarProducto($nombre, $descripcion, $modelo, $precio, $marcaId, $categoriaId, $subcategoriaId, $destacado, Categoria $categoria, Marca $marca): ?string
-{
-    if (!is_string($nombre) || trim($nombre) === '') return 'El nombre es obligatorio.';
-    if (mb_strlen(trim($nombre), 'UTF-8') > 150) return 'El nombre no puede superar los 150 caracteres.';
-
-    if (!is_string($descripcion) || trim($descripcion) === '') return 'La descripción es obligatoria (no puede estar vacía ni contener solo espacios).';
-
-    if ($modelo !== null && $modelo !== '') {
-        if (!is_string($modelo)) return 'Modelo inválido.';
-        if (mb_strlen(trim($modelo), 'UTF-8') > 100) return 'El modelo no puede superar los 100 caracteres.';
-    }
-
-    // precio estricto (reutiliza reglas simples; Producto también revalida)
-    if (!precioValido($precio)) return 'Precio inválido. Debe ser numérico, mayor que 0, máximo 99999999.99, con hasta 2 decimales y sin notación científica.';
-
-    // categoría + subcategoría + marca existentes; sub pertenece a principal
-    if ($marcaId === null || $marca->obtenerPorId($marcaId) === null) return 'Marca inexistente.';
-    if ($categoriaId === null || $categoria->obtenerPorId($categoriaId) === null) return 'Categoría inexistente.';
-
-    if ($subcategoriaId !== null) {
-        if (!subPertenece($categoria, $subcategoriaId, $categoriaId)) return 'Subcategoría inexistente o no pertenece a la categoría seleccionada.';
-    }
-
-    // destacado estricto 0/1
-    if (!($destacado === 0 || $destacado === 1)) return 'Destacado inválido.';
-
-    return null;
-}
-
-function precioValido($precio): bool
-{
-    if (is_bool($precio) || is_array($precio) || $precio === null) return false;
-    if (!is_numeric($precio)) return false;
-    if (preg_match('/[eE]/', (string) $precio)) return false;   // rechazar notación científica
-    $n = filter_var($precio, FILTER_VALIDATE_FLOAT);
-    if ($n === false || !is_finite($n)) return false;
-    if ($n <= 0 || $n > 99999999.99) return false;
-    if (abs($n - round($n, 2)) > 0.0000001) return false;       // máx 2 decimales; sin redondeo silencioso
-    return true;
-}
+// La validación de campos vive en validacion/ProductoValidador.php (acumula todos los errores).
+// Ya no hay validarProducto()/precioValido() locales: se eliminaron al centralizar.
 
 function flash(string $mensaje, string $tipo, string $base): void
 {
