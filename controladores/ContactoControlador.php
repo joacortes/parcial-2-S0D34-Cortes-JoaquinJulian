@@ -8,6 +8,7 @@ require_once __DIR__ . '/../nucleo/Sesion.php';
 require_once __DIR__ . '/../nucleo/Csrf.php';
 require_once __DIR__ . '/../servicios/CorreoServicio.php';
 require_once __DIR__ . '/../validacion/ContactoValidador.php';
+require_once __DIR__ . '/../servicios/CatalogoServicio.php';
 require_once __DIR__ . '/../config/config.php';
 
 class ContactoControlador
@@ -82,6 +83,7 @@ class ContactoControlador
         }
 
         $csrfToken = Csrf::token();
+        [$menuCategorias, $subcategoriasPorCategoria] = (new CatalogoServicio())->menuCategorias();
         require __DIR__ . '/../vistas/publico/contacto.php';
     }
 }

@@ -3,7 +3,8 @@
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../nucleo/Auth.php';
 
-$usuarioHeader = Auth::usuarioActual();
+// El controlador prepara $usuarioActual (desde Auth); se usa si vino dado.
+$usuarioHeader = isset($usuarioActual) && is_array($usuarioActual) ? $usuarioActual : Auth::usuarioActual();
 
 ?>
 

@@ -5,7 +5,8 @@
 
 require_once __DIR__ . '/../../nucleo/Auth.php';
 
-$usuarioSidebar = Auth::usuarioActual();
+// El controlador prepara $usuarioActual (desde Auth); se usa si vino dado.
+$usuarioSidebar = isset($usuarioActual) && is_array($usuarioActual) ? $usuarioActual : Auth::usuarioActual();
 $seccionesSidebar = [
     'productos'   => ['Productos', 'productos.php'],
     'categorias'  => ['Categorías', 'categorias.php'],

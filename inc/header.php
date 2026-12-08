@@ -1,23 +1,16 @@
 <?php
 
 require_once __DIR__ . '/../config/config.php';
-require_once __DIR__ . '/../modelos/Categoria.php';
 
-// menú dinámico de categorías activas + subcategorías activas desde MariaDB.
-// Sin SQL aquí (clase Categoria). Si la BD falla, el resto del header se renderiza igual.
-$menuCategorias = [];
-try {
-    $categoriaMenu = new Categoria();
-    $menuCategorias = $categoriaMenu->obtenerPrincipalesActivas();
-    // precargar subcategorías activas por categoría (evita N+1 en la vista; una query por principal)
+// Menú dinámico: el header NO consulta modelos ni ejecuta lógica de negocio.
+// Los controladores preparan $menuCategorias + $subcategoriasPorCategoria vía
+// CatalogoServicio::menuCategorias() y los entregan a esta vista parcial.
+// Sin datos preparados se renderiza sin menú (nunca se consulta la BD acá).
+if (!isset($menuCategorias) || !is_array($menuCategorias)) {
+    $menuCategorias = [];
+}
+if (!isset($subcategoriasPorCategoria) || !is_array($subcategoriasPorCategoria)) {
     $subcategoriasPorCategoria = [];
-    foreach ($menuCategorias as $catMenu) {
-        $subcategoriasPorCategoria[(int) $catMenu['id']] = $categoriaMenu->obtenerSubcategoriasActivas((int) $catMenu['id']);
-    }
-} catch (PDOException $e) {
-    $menuCategorias = []; $subcategoriasPorCategoria = [];
-} catch (RuntimeException $e) {
-    $menuCategorias = []; $subcategoriasPorCategoria = [];   // incluye conexión; no se expone info técnica
 }
 
 $e = static fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');

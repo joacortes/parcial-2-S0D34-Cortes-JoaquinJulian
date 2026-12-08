@@ -104,6 +104,31 @@ new PDO("mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4", $use
 - **Áreas de contacto:** la correspondencia área → destinatario vive en **`config/correo.php`** (`ventas@`, `administracion@`, `reclamos@cityfarmac.test`). El formulario envía la clave del área y el servidor resuelve el destinatario desde esa configuración; nunca desde el POST.
 - **Comentarios públicos:** quedan **pendientes de moderación** (no se publican ni cuentan en el ranking hasta aprobarlos desde el panel). **Límite: 1 comentario por IP por día calendario** (global a todo el sitio, zona `America/Argentina/Buenos_Aires`, IP tomada de `REMOTE_ADDR`, controlado en transacción serializable por `servicios/ComentarioServicio.php`). Al guardar se registra un correo de aviso al autor indicando que será revisado.
 
+## Arquitectura por capas
+
+Cada URL pública o administrativa es un **entrypoint fino** (mismas URLs de siempre: `index.php`, `productos.php`, `admin/productos.php`, …) que carga su controlador y delega. El flujo de una petición es:
+
+```text
+Entrypoint -> [Admin: Auth guard] -> Controlador -> Validador / Servicio -> Modelo (PDO) -> Vista
+```
+
+| Capa | Responsabilidad | Ejemplos |
+|---|---|---|
+| **Entrypoints** | Solo cargar el controlador y delegar. Sin lógica ni HTML. | `index.php`, `admin/productos.php` |
+| **Controladores** (`controladores/`) | Leer la petición, CSRF, coordinar validadores/modelos/servicios, flashes, redirects PRG y códigos HTTP. Sin SQL. | `CatalogoControlador`, `ProductoControlador`, `AuthControlador` |
+| **Modelos** (`modelos/`) | Todo el SQL con PDO y consultas preparadas. Sin HTML ni `$_POST`. | `Producto`, `Usuario`, `Perfil`, `Seccion` |
+| **Validadores** (`validacion/`) | Reglas de entrada reutilizables y acumulación de errores por campo. | `Validador`, `ProductoValidador`, `UsuarioValidador` |
+| **Servicios** (`servicios/`) | Reglas de negocio transversales. | `CatalogoServicio` (filtros/órdenes/menú), `ComentarioServicio` (límite diario), `CorreoServicio` (log), `ImagenServicio` |
+| **Núcleo** (`nucleo/`) | Sesión/flash, CSRF, autenticación/autorización y autoprotección administrativa. | `Sesion`, `Csrf`, `Auth`, `GestionAdministracion` |
+| **Vistas** (`vistas/`) | Solo presentación y escape de datos. Sin SQL, POST ni reglas. | `vistas/publico/*`, `vistas/admin/*` |
+| **Configuración** (`config/`) | Entorno (env > `local.php` > defecto), PDO, correo y zona horaria. | `entorno.php`, `database.php`, `correo.php` |
+
+**Ejemplo — alta de producto:** `admin/productos.php` → guard `Auth::requerirSeccion('productos')` → `ProductoControlador` (CSRF) → `ProductoValidador` + `ImagenServicio::validarImagen` (sin mover el archivo) → si no hay errores, `ImagenServicio::guardarImagenValidada` + `Producto::crear` → PRG con flash; la vista solo dibuja el formulario con lo ingresado.
+
+**Ejemplo — autenticación:** `admin/login.php` → `AuthControlador` → `LoginValidador` + `Auth::intentarLogin` (`password_verify`, regenera sesión y CSRF) → `Usuario/Seccion` → dashboard; cada página del panel revalida usuario/perfil/permisos frescos de la BD en `Auth`.
+
+**Ejemplo — comentario público:** `producto.php` → `DetalleControlador` (404 si no visible) → `ComentarioValidador` → `ComentarioServicio` (transacción serializable: 1 por IP por día) → `Comentario::crearPendiente` → aviso por `CorreoServicio` → PRG.
+
 ## Estructura de carpetas
 
 ```

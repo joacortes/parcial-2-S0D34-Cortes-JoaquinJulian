@@ -14,6 +14,7 @@ require_once __DIR__ . '/../modelos/Comentario.php';
 require_once __DIR__ . '/../servicios/ComentarioServicio.php';
 require_once __DIR__ . '/../servicios/CorreoServicio.php';
 require_once __DIR__ . '/../validacion/ComentarioValidador.php';
+require_once __DIR__ . '/../servicios/CatalogoServicio.php';
 require_once __DIR__ . '/../config/config.php';
 
 class DetalleControlador
@@ -78,6 +79,7 @@ class DetalleControlador
         }
 
         $csrfToken = Csrf::token();
+        [$menuCategorias, $subcategoriasPorCategoria] = (new CatalogoServicio())->menuCategorias();
         require __DIR__ . '/../vistas/publico/producto.php';
     }
 
