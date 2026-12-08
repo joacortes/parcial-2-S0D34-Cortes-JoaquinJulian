@@ -1,7 +1,7 @@
 # City Farmac
 
 Proyecto universitario de la materia **Producción Web**, carrera **Análisis de Sistemas**.  
-Instancia 1 (template) + Instancia 2 (base de datos y ABM del catálogo).
+Instancia 1 (template) + Instancia 2 (base de datos y ABM del catálogo) + Instancia 3 en desarrollo (base de usuarios/perfiles/permisos).
 
 ## Objetivo
 
@@ -57,7 +57,8 @@ cd <carpeta-del-proyecto>
    - phpMyAdmin: con la base seleccionada → **Import** → `sql/seed.sql`.
    - CLI: `mysql -u root <nombre_de_la_base> < sql/seed.sql`.
    - No incluye `DROP`/`DELETE`/`TRUNCATE`.
-4. **Seeds mínimos:** 3+ categorías principales + 2 subcategorías cada una, 5+ marcas, 20+ productos (destacados/no, activos/no), 30 comentarios (aprobados + pendientes); incluye inactivos para reglas de visibilidad. Imágenes seed versionadas en `assets/img`.
+4. **Seeds mínimos:** 3+ categorías principales + 2 subcategorías cada una, 5+ marcas, 20+ productos (destacados/no, activos/no), 30 comentarios (aprobados + pendientes); incluye inactivos para reglas de visibilidad. Imágenes seed versionadas en `assets/img`. Instancia 3: 6 secciones, perfiles Administrador/Moderador, 7 permisos y 2 usuarios de prueba (ver «Usuarios de prueba» abajo).
+   - **Base ya existente (Instancia 2):** en lugar de recrearla, importar **`sql/migracion-instancia3.sql`** sobre la base seleccionada. Es idempotente: las tablas/datos existentes no se modifican y los datos iniciales no sobrescriben cambios posteriores (ver el encabezado de ese script).
 
 ### 5. Conexión `config/database.php`
 Editar **`config/database.php`** (`database()`). Valores locales por defecto:
@@ -78,7 +79,16 @@ new PDO("mysql:host=...;port=...;dbname=city_farmac;charset=utf8mb4", $user, $pa
 
 - **Sitio público:** `http://localhost/<carpeta>/index.php`
 - **Panel:** `http://localhost/<carpeta>/admin/index.php`
-- **Login (maquetado, sin autenticación real):** `admin/login.php`. **No hay control de acceso.**
+- **Login (maquetado, sin autenticación real):** `admin/login.php`. **No hay control de acceso** (la autenticación se implementa en la tarea siguiente; los usuarios/perfiles ya existen en la base).
+
+### Usuarios de prueba (Instancia 3, solo desarrollo/evaluación)
+
+> Credenciales **exclusivamente de demostración** para desarrollo y evaluación. En la base se guardan como hash bcrypt (`password_hash`/`PASSWORD_DEFAULT`), nunca en texto plano. Cambiarlas/eliminarlas fuera de demo.
+
+| Email | Clave demo | Perfil | Secciones |
+|---|---|---|---|
+| `admin@cityfarmac.test` | `AdminDemo2026!` | Administrador | productos, categorias, marcas, comentarios, usuarios, perfiles |
+| `moderador@cityfarmac.test` | `Moderador2026!` | Moderador | comentarios (solo) |
 
 ## Estructura de carpetas
 
@@ -98,8 +108,9 @@ new PDO("mysql:host=...;port=...;dbname=city_farmac;charset=utf8mb4", $user, $pa
 │   ├── config.php            # $base_url dinámico
 │   └── database.php          # conexión PDO única (database())
 ├── sql/
-│   ├── esquema.sql           # estructura (MySQL 8.4 / MariaDB 10.4)
-│   └── seed.sql              # datos de prueba
+│   ├── esquema.sql           # estructura completa 8 tablas (MySQL 8.4 / MariaDB 10.4)
+│   ├── seed.sql              # datos de prueba (incl. usuarios Instancia 3)
+│   └── migracion-instancia3.sql # actualización incremental desde Instancia 2 (idempotente)
 ├── docs/
 │   ├── parcial-1.pdf  parcial-2.pdf
 │   ├── DER.md                # DER (Mermaid) + diccionario de datos
@@ -156,7 +167,7 @@ new PDO("mysql:host=...;port=...;dbname=city_farmac;charset=utf8mb4", $user, $pa
 **No se implementa:** autenticación real / login funcional, **registro de usuarios, gestión efectiva de usuarios y permisos**, **envío de correos / envío del formulario de contacto**, **publicación pública de comentarios / envío público**, ranking por columna. (`admin/usuarios`,`perfiles`,`login`,`registro` = maquetado; `contacto`/comentario público no persisten.)
 
 ## DER
-**`docs/DER.md`** (Mermaid + diccionario de datos) + **`docs/DER.svg`**. 4 tablas; `categorias` autorrelación; FK; bajas lógicas; `ranking` no columna. Compatible **MySQL 8.4 / MariaDB 10.4**.
+**`docs/DER.md`** (Mermaid + diccionario de datos) + **`docs/DER.svg`**. 8 tablas (4 de catálogo + `perfiles`, `secciones`, `perfil_seccion`, `usuarios`); `categorias` autorrelación; permisos N:M por PK compuesta; `usuarios.perfil_id` NULL = sin perfil; `password` = hash bcrypt; FK; bajas lógicas; `ranking` no columna. Compatible **MySQL 8.4 / MariaDB 10.4**.
 
 ## Git
 Conventional Commits en español. Rama `developer`. `docs/`, `AGENTS.md`. (Imágenes subidas/untracked no se eliminan sin autorización; ver `.gitignore`.)

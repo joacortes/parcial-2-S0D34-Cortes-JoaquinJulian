@@ -16,7 +16,11 @@
      (protector.jpg, micelar.jpg, crema.jpg, shampoo.jpg, desodorante.jpg, crema-facial.jpg).
    - Productos/marcas base reutilizados del primer parcial; acentos/ortografia corregidos.
    - INSERT INTO con nombres de columnas explicitos.  No DELETE / TRUNCATE / DROP.
-   - Orden segun dependencias: categorias -> marcas -> productos -> comentarios.
+   - Orden segun dependencias: categorias -> marcas -> productos -> comentarios
+     -> perfiles -> secciones -> perfil_seccion -> usuarios.
+   - Instancia 3: 6 secciones, perfiles Administrador (6 permisos) y Moderador
+     (solo comentarios), 7 permisos y 2 usuarios de prueba con hash bcrypt
+     (password_hash/PASSWORD_DEFAULT; claves de demostracion solo en el README).
    - FK respetadas (ids explicitos coherentes).
    - START TRANSACTION ... COMMIT.
 
@@ -155,6 +159,46 @@ INSERT INTO comentarios (id, producto_id, email, comentario, ranking, ip, aproba
     (30, 16, 'cliente30@email.com','Excelente.',                         5, '192.168.1.39', 1, '2026-10-30 13:45:00');
     /* productos sin comentarios aprobados (ranking promedio sin datos / 0):
        11,13,15,17,18,19,20,21,22  +  los que solo tengan comentarios pendientes. */
+
+/* ---------------------------------------------------------------------
+   SECCIONES (Instancia 3). `clave` es el identificador estable del control
+   de acceso; debe ser exactamente: productos, categorias, marcas,
+   comentarios, usuarios, perfiles.
+   --------------------------------------------------------------------- */
+INSERT INTO secciones (id, nombre, clave) VALUES
+    (1, 'Productos',   'productos'),
+    (2, 'Categorías',  'categorias'),
+    (3, 'Marcas',      'marcas'),
+    (4, 'Comentarios', 'comentarios'),
+    (5, 'Usuarios',    'usuarios'),
+    (6, 'Perfiles',    'perfiles');
+
+/* ---------------------------------------------------------------------
+   PERFILES (Instancia 3). Administrador: todas las secciones claramente.
+   Moderador: solo comentarios (se carga mas abajo en perfil_seccion).
+   --------------------------------------------------------------------- */
+INSERT INTO perfiles (id, nombre, activo) VALUES
+    (1, 'Administrador', 1),   /* todas las secciones */
+    (2, 'Moderador',     1);   /* solo comentarios */
+
+/* Permisos por seccion: 7 filas. Administrador = 6, Moderador = solo comentarios. */
+INSERT INTO perfil_seccion (perfil_id, seccion_id) VALUES
+    (1, 1),   /* Administrador -> productos */
+    (1, 2),   /* Administrador -> categorias */
+    (1, 3),   /* Administrador -> marcas */
+    (1, 4),   /* Administrador -> comentarios */
+    (1, 5),   /* Administrador -> usuarios */
+    (1, 6),   /* Administrador -> perfiles */
+    (2, 4);   /* Moderador -> solo comentarios */
+
+/* ---------------------------------------------------------------------
+   USUARIOS de prueba (Instancia 3). `password` es un hash bcrypt
+   (password_hash/PASSWORD_DEFAULT), NUNCA texto plano. Las claves de
+   demostracion (solo desarrollo/evaluacion) estan documentadas en el README.
+   --------------------------------------------------------------------- */
+INSERT INTO usuarios (id, nombre, email, password, perfil_id, activo) VALUES
+    (1, 'Administrador', 'admin@cityfarmac.test',     '$2y$10$btDPXjWdtMNHzhqHXu7f.Ojw1rbgkcg2nrnkrYcYFidCNTrXwngkG', 1, 1),
+    (2, 'Moderador',     'moderador@cityfarmac.test', '$2y$10$IHrEGxWLdk3Eb/CqWUqhquAW7GTB4/XHIvev4JrkZ76F3JDbYvfS6', 2, 1);
 
 COMMIT;
 

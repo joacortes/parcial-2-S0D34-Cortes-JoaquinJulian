@@ -5,10 +5,11 @@
 
    - Debe importarse sobre una base previamente creada y seleccionada; sin nombre fijo.
    - NO usa DROP DATABASE ni instrucciones destructivas.
-   - Crea las 4 tablas en orden de dependencias.
+   - Crea las 8 tablas en orden de dependencias (catalogo + usuarios/perfiles/permisos).
    - Claves foraneas ON UPDATE RESTRICT ON DELETE RESTRICT (las bajas son logicas).
    - Bajas logicas: activo / aprobado. No se borran registros fisicamente.
-   - NO se crean tablas de usuarios/perfiles/permisos (Instancia 3).
+   - Tablas de Instancia 3: perfiles, secciones, perfil_seccion, usuarios (perfil_id NULL).
+     La migracion incremental vive en sql/migracion-instancia3.sql.
 
    Para ejecutar (despues de revisar): crear la base con el nombre elegido,
    seleccionarla en phpMyAdmin y luego Importar este archivo,
@@ -129,6 +130,10 @@ CREATE TABLE IF NOT EXISTS comentarios (
 
     PRIMARY KEY (id),
 
+    /* Indice para la futura regla "1 comentario por IP por dia" (Instancia 3, Tarea posterior).
+       Es solo un indice de consulta: NO es UNIQUE y no impide datos existentes. */
+    KEY idx_comentarios_ip_fecha (ip, fecha_creacion),
+
     /* limites */
     CONSTRAINT chk_comentario_ranking  CHECK (ranking BETWEEN 1 AND 5),
     CONSTRAINT chk_comentario_aprobado CHECK (aprobado IN (0, 1)),
@@ -136,6 +141,83 @@ CREATE TABLE IF NOT EXISTS comentarios (
     /* clave foranea; no se permite borrar fisicamente (RESTRICT) */
     CONSTRAINT fk_comentario_producto
         FOREIGN KEY (producto_id) REFERENCES productos (id)
+        ON UPDATE RESTRICT ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+/* ---------------------------------------------------------------------
+   5) PERFILES (Instancia 3)
+   Roles del panel (ej. Administrador, Moderador). Baja logica: activo.
+   --------------------------------------------------------------------- */
+CREATE TABLE IF NOT EXISTS perfiles (
+    id      INT UNSIGNED NOT NULL AUTO_INCREMENT,   /* clave primaria */
+    nombre  VARCHAR(100) NOT NULL,                  /* obligatorio; unico */
+    activo  TINYINT(1)   NOT NULL DEFAULT 1,        /* baja logica: 1 activo, 0 inactivo */
+
+    PRIMARY KEY (id),
+
+    UNIQUE KEY uq_perfil_nombre (nombre),
+
+    CONSTRAINT chk_perfil_activo CHECK (activo IN (0, 1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+/* ---------------------------------------------------------------------
+   6) SECCIONES (Instancia 3)
+   Secciones del panel. `clave` es el identificador estable que usara
+   el control de acceso (productos, categorias, marcas, comentarios,
+   usuarios, perfiles). `nombre` es solo para mostrar.
+   --------------------------------------------------------------------- */
+CREATE TABLE IF NOT EXISTS secciones (
+    id      INT UNSIGNED NOT NULL AUTO_INCREMENT,   /* clave primaria */
+    nombre  VARCHAR(100) NOT NULL,                  /* obligatorio (visible) */
+    clave   VARCHAR(50)  NOT NULL,                  /* obligatorio; unico */
+
+    PRIMARY KEY (id),
+
+    UNIQUE KEY uq_seccion_clave (clave)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+/* ---------------------------------------------------------------------
+   7) PERFIL_SECCION (Instancia 3)
+   Tabla intermedia N:M perfil <-> seccion (permisos por seccion).
+   PK compuesta: no puede haber dos veces el mismo par perfil/seccion.
+   --------------------------------------------------------------------- */
+CREATE TABLE IF NOT EXISTS perfil_seccion (
+    perfil_id   INT UNSIGNED NOT NULL,              /* FK -> perfiles.id */
+    seccion_id  INT UNSIGNED NOT NULL,              /* FK -> secciones.id */
+
+    PRIMARY KEY (perfil_id, seccion_id),
+
+    CONSTRAINT fk_perfil_seccion_perfil
+        FOREIGN KEY (perfil_id) REFERENCES perfiles (id)
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
+    CONSTRAINT fk_perfil_seccion_seccion
+        FOREIGN KEY (seccion_id) REFERENCES secciones (id)
+        ON UPDATE RESTRICT ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+/* ---------------------------------------------------------------------
+   8) USUARIOS (Instancia 3)
+   Cuentas del panel. `password` guarda SIEMPRE un hash (password_hash /
+   PASSWORD_DEFAULT), nunca texto plano. `perfil_id` NULL = usuario sin
+   perfil asignado (no accede a ninguna seccion hasta que se le asigne).
+   Baja logica: activo.
+   --------------------------------------------------------------------- */
+CREATE TABLE IF NOT EXISTS usuarios (
+    id        INT UNSIGNED NOT NULL AUTO_INCREMENT,   /* clave primaria */
+    nombre    VARCHAR(100) NOT NULL,                  /* obligatorio */
+    email     VARCHAR(150) NOT NULL,                  /* obligatorio; unico */
+    password  VARCHAR(255) NOT NULL,                  /* hash de contrasena (nunca texto plano) */
+    perfil_id INT UNSIGNED NULL DEFAULT NULL,         /* FK -> perfiles.id; NULL = sin perfil */
+    activo    TINYINT(1)   NOT NULL DEFAULT 1,        /* baja logica: 1 activo, 0 inactivo */
+
+    PRIMARY KEY (id),
+
+    UNIQUE KEY uq_usuario_email (email),
+
+    CONSTRAINT chk_usuario_activo CHECK (activo IN (0, 1)),
+
+    CONSTRAINT fk_usuario_perfil
+        FOREIGN KEY (perfil_id) REFERENCES perfiles (id)
         ON UPDATE RESTRICT ON DELETE RESTRICT
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
