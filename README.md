@@ -1,11 +1,11 @@
 # City Farmac
 
 Proyecto universitario de la materia **Producción Web**, carrera **Análisis de Sistemas**.  
-Instancia 1 (template) + Instancia 2 (base de datos y ABM del catálogo) + Instancia 3 en desarrollo (base de usuarios/perfiles/permisos).
+Instancia 1 (template) + Instancia 2 (base de datos y ABM del catálogo) + Instancia 3 (autenticación, perfiles, formularios públicos y arquitectura por capas).
 
 ## Objetivo
 
-Sitio web y panel administrativo de una cadena de farmacias y perfumerías. El sitio público muestra el catálogo y permite navegar/filtrar/ordenar; el panel permite administrar **categorías, subcategorías, marcas, productos** y **moderar comentarios**. El panel queda accesible sin autenticación en esta instancia.
+Sitio web y panel administrativo de una cadena de farmacias y perfumerías. El sitio público muestra el catálogo y permite navegar/filtrar/ordenar, comentar productos y enviar consultas; el panel —**protegido por perfiles**— permite administrar **categorías, subcategorías, marcas, productos, comentarios, usuarios y perfiles**.
 
 ## Tecnologías
 
@@ -78,7 +78,7 @@ new PDO("mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4", $use
     PDO::ATTR_EMULATE_PREPARES=>false,
 ]);
 ```
-**`PDOException` + `RuntimeException`.** Sin secretos en vistas. No se modifica `config/config.php` (la ruta base sigue calculándose sola). Zona horaria de la aplicación: `APP_TIMEZONE` (por defecto `America/Argentina/Buenos_Aires`). El futuro servicio de correo leerá `MAIL_MODE`/`MAIL_FROM` (ver ejemplo; todavía no se consume).
+**`PDOException` + `RuntimeException`.** Sin secretos en vistas. No se modifica `config/config.php` (la ruta base sigue calculándose sola). Zona horaria de la aplicación: `APP_TIMEZONE` (por defecto `America/Argentina/Buenos_Aires`). El servicio de correo lee `MAIL_MODE`/`MAIL_FROM` desde `config/correo.php` (ver «Correo…» abajo).
 
 ### 6. Ruta base
 `config/config.php` calcula **`$base_url`** dinámicamente (`__DIR__`,`realpath`,`DOCUMENT_ROOT`, separadores `\`/`/`, barra final, case, pertenencia; sin nombre fijo). Enlaces CSS/JS/imágenes con `$base_url`.
@@ -87,7 +87,7 @@ new PDO("mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4", $use
 
 - **Sitio público:** `http://localhost/<carpeta>/index.php`
 - **Panel:** `http://localhost/<carpeta>/admin/index.php`
-- **Login y registro funcionales:** `admin/login.php`, `admin/registro.php` (POST + CSRF + `password_verify`/`password_hash`, sesión con id regenerado). El panel está **protegido por perfiles** (`nucleo/Auth.php`): sin sesión → login; sin permiso por sección → **403**. El registro crea usuarios **sin perfil** (un administrador debe asignarlo después). **Logout:** botón en el menú (solo POST + CSRF). Los ABM de usuarios/perfiles se implementan en la tarea siguiente (sus pantallas son maqueta protegida).
+- **Login y registro funcionales:** `admin/login.php`, `admin/registro.php` (POST + CSRF + `password_verify`/`password_hash`, sesión con id regenerado). El panel está **protegido por perfiles** (`nucleo/Auth.php`): sin sesión → login; sin permiso por sección → **403**. El registro crea usuarios **sin perfil** (un administrador debe asignarlo después). **Logout:** botón en el menú (solo POST + CSRF). Los ABM de usuarios/perfiles son funcionales (ver «Funcionalidades administrativas»).
 
 ### Usuarios de prueba (Instancia 3, solo desarrollo/evaluación)
 
@@ -140,13 +140,14 @@ Entrypoint -> [Admin: Auth guard] -> Controlador -> Validador / Servicio -> Mode
 ├── index.php                 # home dinámico (MariaDB)
 ├── productos.php             # catálogo dinámico (filtros + 4 órdenes + visibilidad)
 ├── producto.php              # detalle dinámico + comentarios aprobados + 404/500
-├── contacto.php              # formulario (no envía; fuera de alcance)
+├── contacto.php              # contacto público (envía por CorreoServicio a logs/correos.log)
 ├── 404.php                   # página no encontrada (HTTP 404)
 ├── alert.php                 # componente éxito/error reutilizable
 ├── config/
 │   ├── config.php            # $base_url dinámico
 │   ├── entorno.php           # configValor(): env > config/local.php > defecto (+ timezone)
 │   ├── local.php.example     # ejemplo versionado (copiar a local.php, ignorado por Git)
+│   ├── correo.php            # modo/remitente de mail + áreas de contacto -> destinatarios
 │   └── database.php          # conexión PDO única (database()) desde entorno.php
 ├── nucleo/
 │   ├── Sesion.php            # sesión + flash PRG centralizados
@@ -154,8 +155,14 @@ Entrypoint -> [Admin: Auth guard] -> Controlador -> Validador / Servicio -> Mode
 │   ├── Auth.php              # login/guards por sección (BD fresca en cada petición)
 │   └── GestionAdministracion.php # autoprotección + anti-escalada + transacción con capacidad admin
 ├── validacion/
-│   ├── Validador.php         # reglas básicas reutilizables
-│   └── ProductoValidador.php # validación de productos: acumula todos los errores
+│   ├── Validador.php         # reglas básicas reutilizables (ids, email, precio, clave…)
+│   ├── ProductoValidador.php # productos: acumula todos los errores
+│   ├── UsuarioValidador.php  # usuarios (clave opcional al editar)
+│   ├── PerfilValidador.php   # perfiles y secciones
+│   ├── CategoriaValidador.php # categorías (ids legacy) y padre válido
+│   ├── MarcaValidador.php    # marcas
+│   ├── LoginValidador.php / RegistroValidador.php
+│   ├── ComentarioValidador.php / ContactoValidador.php / ModeracionComentarioValidador.php
 ├── sql/
 │   ├── esquema.sql           # estructura completa 8 tablas (MySQL 8.4 / MariaDB 10.4)
 │   ├── seed.sql              # datos de prueba (incl. usuarios Instancia 3)
@@ -168,19 +175,30 @@ Entrypoint -> [Admin: Auth guard] -> Controlador -> Validador / Servicio -> Mode
 │   ├── Categoria.php  Marca.php  Producto.php  Comentario.php
 │   └── Usuario.php  Perfil.php  Seccion.php   # Instancia 3 (hash solo interno)
 ├── controladores/
-│   ├── AuthControlador.php   # login/registro/logout (capas: ruta -> controlador -> modelo/validador -> vista)
-│   ├── UsuarioControlador.php # ABM usuarios (transaccional, autoprotección)
-│   └── PerfilControlador.php  # ABM perfiles y permisos perfil_seccion (transaccional)
-├── vistas/admin/             # login.php registro.php 403.php usuarios.php perfiles.php (solo presentación)
+│   ├── AuthControlador.php   # login/registro/logout
+│   ├── UsuarioControlador.php / PerfilControlador.php  # ABM usuarios/perfiles (transaccionales)
+│   ├── InicioControlador.php / CatalogoControlador.php # home y catálogo públicos
+│   ├── DetalleControlador.php / ContactoControlador.php # detalle+comentario y contacto
+│   └── DashboardControlador.php / ProductoControlador.php / CategoriaControlador.php
+│       MarcaControlador.php / ComentarioControlador.php # panel (resto de ABM)
+├── servicios/
+│   ├── CatalogoServicio.php  # filtros/órdenes/menú del sitio público
+│   ├── ImagenServicio.php    # subida de imágenes (finfo, 2 MB) — antes inc/imagenes.php
+│   ├── ComentarioServicio.php # límite 1 comentario/IP/día (transaccional)
+│   └── CorreoServicio.php    # correo reutilizable (modo log por defecto)
+├── vistas/
+│   ├── publico/              # index.php productos.php producto.php contacto.php 404.php
+│   └── admin/                # dashboard, ABM, login, registro y 403 (solo presentación)
 
 ├── inc/
-│   ├── header.php  footer.php # header con menú dinámico (<details>/<summary>); footer
-│   ├── producto-card.php      # tarjeta reutilizable
-│   └── imagenes.php           # subida/validación imagen reutilizable
-├── admin/                     # panel (sin auth; layout admin/inc/*)
+│   ├── header.php  footer.php # layouts públicos (el header NO consulta la BD: recibe el menú preparado)
+│   └── producto-card.php      # tarjeta reutilizable
+├── logs/
+│   └── correos.log            # correos en modo log (ignorado por Git; verificado por .htaccess)
+├── admin/                     # entrypoints finos del panel protegido (layout admin/inc/*)
 │   ├── inc/ header.php sidebar.php footer.php head.php
-│   ├── index.php login.php registro.php usuarios.php perfiles.php    # maquetado (instancia 3 autenticación/permisos)
-│   ├── categorias.php marcas.php productos.php comentarios.php       # ABM + moderación
+│   ├── index.php login.php registro.php logout.php
+│   └── usuarios.php perfiles.php categorias.php marcas.php productos.php comentarios.php
 ├── assets/
 │   ├── css/styles.css        # diseño + responsive
 │   ├── js/productos.js       # vista previa imagen (JS puro; solo admin/productos.php)
@@ -193,8 +211,8 @@ Entrypoint -> [Admin: Auth guard] -> Controlador -> Validador / Servicio -> Mode
 - **Menú dinámico** categorías/subcategorías activas `<details>/<summary>`.
 - **Home:** hasta **6** productos visibles al azar entre **10 mejor ranqueados o destacados**.
 - **Catálogo:** tarjetas reutilizables; **filtros** categoría principal (incl. subs) + subcategoría + marca; **4 órdenes** (Destacados, Ranqueados mayor a menor, A-Z, Z-A); **destacados primero**; filtros/orden conservados; vacío; error 500.
-- **Detalle:** datos + `modelo` + marca + categoría/subcategoría + precio + **ranking promedio** (solo aprobados; 0 sin) + **# aprobados** + **comentarios aprobados** (fecha desc); **no IP/email público**; **404** si inexistente/no visible; **500** si error BD; no public submission.
-- Contacto; 404; responsive.
+- **Detalle:** datos + `modelo` + marca + categoría/subcategoría + precio + **ranking promedio** (solo aprobados; 0 sin) + **# aprobados** + **comentarios aprobados** (fecha desc); **no IP/email público**; **404** si inexistente/no visible; **500** si error BD; **formulario de comentario público funcional** (queda pendiente de moderación, límite 1/IP/día).
+- **Contacto funcional** (se registra el correo en `logs/correos.log` según área); 404; responsive.
 
 ## Funcionalidades administrativas
 
@@ -214,13 +232,18 @@ Entrypoint -> [Admin: Auth guard] -> Controlador -> Validador / Servicio -> Mode
 - **CSRF** `bin2hex(random_bytes(32))`+`hash_equals`. **POST escritura.** **PRG+flash.**
 - **`PDOException`/`RuntimeException`.** **sin info técnica/credenciales.** **`http_response_code(404/500)`.**
 - **Imagen:** `multipart/form-data`; `$_FILES`; `UPLOAD_ERR_*`; `is_uploaded_file`; **`finfo` MIME real**; `getimagesize`; **JPEG/PNG/WebP**; **2 MB**; `move_uploaded_file`; **nombre `bin2hex(random_bytes(16))` seguro**; solo nombre en BD; **`@unlink` solo archivo nuevo**; **no borrar originales/viejas**; `assets/img/.htaccess`.
-- **No `DELETE`; bajas lógicas `activo`/`aprobado`.**
+- **Bajas lógicas** `activo`/`aprobado`. Único `DELETE` del sistema: las filas de `perfil_seccion` del perfil editado, preparado y dentro de la transacción de permisos.
 
 ### Imágenes
 **Formatos:** `image/jpeg`, `image/png`, `image/webp`. **Límite 2 MB.** **Seed** versionada + subidas en `assets/img`.
 
-### Alcance fuera de la segunda entrega
-**No se implementa:** autenticación real / login funcional, **registro de usuarios, gestión efectiva de usuarios y permisos**, **envío de correos / envío del formulario de contacto**, **publicación pública de comentarios / envío público**, ranking por columna. (`admin/usuarios`,`perfiles`,`login`,`registro` = maquetado; `contacto`/comentario público no persisten.)
+### Limitaciones conocidas (entorno académico, no producción real)
+
+- Las **cuentas demo** (`admin@` / `moderador@cityfarmac.test`) son exclusivamente para desarrollo y evaluación: cambiarlas antes de cualquier uso real.
+- El correo funciona en **modo log** por defecto (no hay SMTP real configurado); el modo `mail` requiere un servidor de correo del entorno.
+- Sin **rate-limiting** de intentos de login ni bloqueo por reintentos (fuera de consigna); la cookie es `Secure` solo bajo HTTPS, por lo que en HTTP local no lleva ese atributo.
+- Los **respaldos** previos a migrar son manuales (`mysqldump` + zip de `assets/img`, fuera del repo) y se documentan en la entrega de la Tarea 46.
+- Queda pendiente la **revisión visual manual** en navegador (menús hamburguesa responsive y vista previa de imagen), que no pudo automatizarse en este entorno.
 
 ## DER
 **`docs/DER.md`** (Mermaid + diccionario de datos) + **`docs/DER.svg`**. 8 tablas (4 de catálogo + `perfiles`, `secciones`, `perfil_seccion`, `usuarios`); `categorias` autorrelación; permisos N:M por PK compuesta; `usuarios.perfil_id` NULL = sin perfil; `password` = hash bcrypt; FK; bajas lógicas; `ranking` no columna. Compatible **MySQL 8.4 / MariaDB 10.4**.
@@ -228,5 +251,13 @@ Entrypoint -> [Admin: Auth guard] -> Controlador -> Validador / Servicio -> Mode
 ## Git
 Conventional Commits en español. Rama `developer`. `docs/`, `AGENTS.md`. (Imágenes subidas/untracked no se eliminan sin autorización; ver `.gitignore`.)
 
+## Cómo ejecutar y probar (verificación rápida)
+
+1. Levantar **Apache + MySQL** (Laragon/XAMPP), crear la base y cargar `esquema.sql` + `seed.sql` (o migrar una base de la Instancia 2 con `migracion-instancia3.sql`), y dejar `config/local.php` apuntando a esa base.
+2. Abrir `http://localhost/<carpeta>/`: home con destacados y menú dinámico; catálogo con filtros y los 4 órdenes.
+3. Dejar un comentario en un producto (queda pendiente) y otro intento el mismo día (límite por IP); enviar una consulta por **Contacto**.
+4. Comprobar ambos correos en **`logs/correos.log`**.
+5. Entrar a `admin/login.php` con `admin@cityfarmac.test` / `AdminDemo2026!`: aprobar el comentario desde **Comentarios** y ver que aparece en el detalle y actualiza el ranking. Entrar como `moderador@…` y confirmar que Productos responde **403**.
+
 ## Datos estáticos
-**`data/data.php` eliminado** (instancia-1). El sitio lee de **MariaDB**.
+**`data/data.php` eliminado** (instancia-1). El sitio lee de **MySQL/MariaDB** vía PDO.
