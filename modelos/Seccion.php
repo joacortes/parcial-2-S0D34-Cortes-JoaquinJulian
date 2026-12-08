@@ -24,6 +24,17 @@ class Seccion
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    // Una sección por id, o null si no existe / id inválido.
+    public function obtenerPorId($id): ?array
+    {
+        $id = Validador::idPositivo($id);
+        if ($id === null) return null;
+        $stmt = $this->pdo->prepare('SELECT id, nombre, clave FROM secciones WHERE id = ? LIMIT 1');
+        $stmt->execute([$id]);
+        $s = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $s === false ? null : $s;
+    }
+
     // Una sección por su clave estable, o null si no existe / clave vacía.
     public function obtenerPorClave($clave): ?array
     {
@@ -61,5 +72,27 @@ class Seccion
     public function tienePermiso($perfilId, $clave): bool
     {
         return in_array($clave, $this->clavesDePerfil($perfilId), true);
+    }
+
+    /*
+     * Reemplaza TODOS los permisos de un perfil por $seccionIds (ya validados y
+     * sin duplicados). Borra solo las filas de perfil_seccion de ESE perfil
+     * (DELETE preparado, autorizado para esta gestión) y vuelve a insertar.
+     * Pensado para correr DENTRO de la transacción del llamador
+     * (GestionAdministracion::proteger): si algo falla, todo se revierte.
+     */
+    public function reemplazarPorPerfil($perfilId, array $seccionIds): bool
+    {
+        $perfilId = Validador::idPositivo($perfilId);
+        if ($perfilId === null) return false;
+        $del = $this->pdo->prepare('DELETE FROM perfil_seccion WHERE perfil_id = ?');
+        $del->execute([$perfilId]);
+        $ins = $this->pdo->prepare('INSERT INTO perfil_seccion (perfil_id, seccion_id) VALUES (?, ?)');
+        foreach ($seccionIds as $seccionId) {
+            $seccionId = Validador::idPositivo($seccionId);
+            if ($seccionId === null) return false;
+            $ins->execute([$perfilId, $seccionId]);
+        }
+        return true;
     }
 }

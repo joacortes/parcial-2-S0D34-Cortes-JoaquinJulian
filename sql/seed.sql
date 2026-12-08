@@ -192,7 +192,9 @@ INSERT INTO perfil_seccion (perfil_id, seccion_id) VALUES
     (2, 4);   /* Moderador -> solo comentarios */
 
 /* ---------------------------------------------------------------------
-   USUARIOS de prueba (Instancia 3). `password` es un hash bcrypt
+   USUARIOS de prueba (Instancia 3). Los ids 1/2 de perfiles y usuarios son
+   la identidad SEMILLA que usa la migración para no recrearlos si se
+   renombran (ver sql/migracion-instancia3.sql). `password` es un hash bcrypt
    (password_hash/PASSWORD_DEFAULT), NUNCA texto plano. Las claves de
    demostracion (solo desarrollo/evaluacion) estan documentadas en el README.
    --------------------------------------------------------------------- */

@@ -119,7 +119,9 @@ new PDO("mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4", $use
 │   └── database.php          # conexión PDO única (database()) desde entorno.php
 ├── nucleo/
 │   ├── Sesion.php            # sesión + flash PRG centralizados
-│   └── Csrf.php              # token CSRF (random_bytes + hash_equals)
+│   ├── Csrf.php              # token CSRF (random_bytes + hash_equals)
+│   ├── Auth.php              # login/guards por sección (BD fresca en cada petición)
+│   └── GestionAdministracion.php # autoprotección + anti-escalada + transacción con capacidad admin
 ├── validacion/
 │   ├── Validador.php         # reglas básicas reutilizables
 │   └── ProductoValidador.php # validación de productos: acumula todos los errores
@@ -135,8 +137,10 @@ new PDO("mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4", $use
 │   ├── Categoria.php  Marca.php  Producto.php  Comentario.php
 │   └── Usuario.php  Perfil.php  Seccion.php   # Instancia 3 (hash solo interno)
 ├── controladores/
-│   └── AuthControlador.php   # login/registro/logout (capas: ruta -> controlador -> modelo/validador -> vista)
-├── vistas/admin/             # login.php registro.php 403.php (solo presentación)
+│   ├── AuthControlador.php   # login/registro/logout (capas: ruta -> controlador -> modelo/validador -> vista)
+│   ├── UsuarioControlador.php # ABM usuarios (transaccional, autoprotección)
+│   └── PerfilControlador.php  # ABM perfiles y permisos perfil_seccion (transaccional)
+├── vistas/admin/             # login.php registro.php 403.php usuarios.php perfiles.php (solo presentación)
 
 ├── inc/
 │   ├── header.php  footer.php # header con menú dinámico (<details>/<summary>); footer
@@ -168,7 +172,7 @@ new PDO("mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4", $use
 - **Marcas:** listado; alta; modificar; activar/inactivar; nombre único.
 - **Productos:** listado (incl inactivos; JOIN); filtros cat+sub; alta/modificar; **imagen** + **vista previa dinámica**; activar/inactivar; acceso a comentarios; validaciones servidor.
 - **Comentarios:** moderación listado; filtro producto + estado; aprobar/desaprobar; **no editar/borrar**.
-- `usuarios`, `perfiles`: **solo maquetado** (protegidos por permiso; ABM funcional en la tarea siguiente). `login`/`registro`: funcionales (Tarea 41).
+- `usuarios`, `perfiles`: **ABM funcionales** (Tarea 42): alta/modificación/activación, asignación de perfil, permisos por sección transaccionales, autoprotección (no inactivarte a vos ni a tu perfil, último administrador) y anti-escalada (nadie otorga permisos que no tiene). `login`/`registro`: funcionales (Tarea 41).
 
 ## Validaciones y seguridad
 

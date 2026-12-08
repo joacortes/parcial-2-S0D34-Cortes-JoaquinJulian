@@ -22,12 +22,23 @@
      - El indice comentarios(ip, fecha_creacion) se crea solo si falta
        (chequeo en information_schema; no es UNIQUE, no rechaza datos).
      - NO se usa INSERT IGNORE: un conflicto inesperado (id, clave o
-       email ocupado) no se silencia jamas. Las filas iniciales se
-       insertan por su clave NATURAL (secciones.clave, perfiles.nombre,
-       usuarios.email) solo si esa clave aun no existe, y los ids se
-       RESUELVEN desde la base (SELECT por clave): los permisos y el
-       perfil de cada usuario apuntan siempre a la fila correcta, aun
-       si los ids autoincrementales no fueran 1/2/3...
+       email ocupado) no se silencia jamas. Las secciones se insertan por
+       su clave natural (secciones.clave). Perfiles y usuarios demo se
+       insertan con ids SEMILLA fijos (perfiles 1/2, usuarios 1/2) solo si
+       ni ese id ni su clave natural (nombre/email) existen: el id es la
+       identidad de la fila sembrada, de modo que RENOMBRAR un perfil demo
+       despues NO lo recrea en una reejecucion (esas filas nunca se borran
+       fisicamente en este proyecto). Las FK se resuelven por la clave
+       natural (nombre/clave), nunca suponiendo ids ajenos.
+       Ejecucion parcialmente completada: cada fila se chequea de forma
+       independiente, reejecutar completa solo lo que falte.
+       COLISIONES: antes de sembrar se verifica que los ids semilla no
+       esten ocupados por registros ajenos SIN vinculo (usuario id<->perfil
+       id): un par semilla vinculado se reconoce como propio aunque este
+       renombrado y nunca se duplica. Si hay ocupacion ajena no vinculada
+       (o la clave demo vive en otro id), la migracion se detiene con error
+       (tabla centinela inexistente, ver 5b) sin dejar datos iniciales
+       incompletos en silencio ni asociaciones incorrectas.
      - Contraseñas, nombres y perfiles ya modificados se conservan: un
        email/nombre/clave ya presente no se vuelve a insertar ni a pisar.
      - Los permisos de perfil_seccion solo se siembran si la tabla esta
@@ -132,12 +143,48 @@ EXECUTE stmt_idx;
 DEALLOCATE PREPARE stmt_idx;
 
 /* ---------------------------------------------------------------------
-   6) Datos iniciales por CLAVE NATURAL (sin INSERT IGNORE).
-      Cada fila se inserta solo si su clave aun no existe; los ids NO se
-      suponen: se resuelven abajo con SELECT por clave/nombre/email.
-      Asi, un conflicto de id/clave/email preexistente jamas se silencia
-      ni deriva en asociaciones incorrectas (FK a filas ajenas): lo ya
-      presente se reutiliza por su clave o queda intacto.
+   5b) GUARDA DE COLISION de ids semilla (perfiles 1/2, usuarios 1/2).
+       Si un id semilla ya esta ocupado por un registro AJENO (otro nombre/
+       email) o la clave natural demo vive en otro id, la migracion se
+       DETIENE con error ANTES de sembrar: ni datos incompletos en silencio
+       ni asociaciones incorrectas. Resolver el conflicto a mano (renombrar
+       o borrar lo ajeno en una base de desarrollo) y reejecutar.
+       El error es deliberado: se prepara SELECT sobre una tabla centinela
+       inexistente solo cuando hay conflicto (mismo patron que el indice).
+   --------------------------------------------------------------------- */
+/* Un par semilla VINCULADO (usuario id=1 <-> perfil id=1, idem 2) se reconoce
+   como propio aunque haya sido renombrado: no es conflicto. Conflicto es que
+   el id este ocupado por una fila ajena SIN ese vinculo, o que la clave demo
+   viva en otro id. */
+SET @conflicto_semilla = (
+    SELECT
+        (SELECT COUNT(*) FROM perfiles WHERE
+            ((id = 1 AND nombre <> 'Administrador') OR (id = 2 AND nombre <> 'Moderador'))
+            AND NOT EXISTS (SELECT 1 FROM usuarios u WHERE u.id = perfiles.id AND u.perfil_id = perfiles.id)
+           OR (nombre = 'Administrador' AND id <> 1) OR (nombre = 'Moderador' AND id <> 2))
+      + (SELECT COUNT(*) FROM usuarios WHERE
+            ((id = 1 AND email <> 'admin@cityfarmac.test') OR (id = 2 AND email <> 'moderador@cityfarmac.test'))
+            AND NOT EXISTS (SELECT 1 FROM usuarios u2 WHERE u2.id = usuarios.id AND u2.perfil_id = usuarios.id)
+           OR (email = 'admin@cityfarmac.test' AND id <> 1) OR (email = 'moderador@cityfarmac.test' AND id <> 2))
+);
+SET @sql_guardia = IF(@conflicto_semilla = 0,
+    'SELECT 1',
+    'SELECT * FROM __error_migracion3_ids_semilla_en_conflicto__');
+PREPARE stmt_guardia FROM @sql_guardia;
+EXECUTE stmt_guardia;
+DEALLOCATE PREPARE stmt_guardia;
+
+/* ---------------------------------------------------------------------
+   6) Datos iniciales (sin INSERT IGNORE).
+      - Secciones: por clave natural (secciones.clave), solo si no existe.
+      - Perfiles/usuarios demo: ids SEMILLA (1/2) + clave natural (nombre/
+        email). Se insertan solo si ni el id ni la clave existen. El id
+        identifica a la fila sembrada aunque su nombre se renombre luego:
+        una reejecucion NO recrea perfiles renombrados ni duplica usuarios.
+        (Las filas nunca se borran fisicamente, asi que el id no se reusa.)
+      - Las FK se resuelven por clave/nombre reales de la BD, jamas
+        suponiendo ids de filas ajenas: la guarda 5b aborta antes de
+        sembrar si hay ocupacion ajena no vinculada de un id semilla.
    --------------------------------------------------------------------- */
 INSERT INTO secciones (nombre, clave) SELECT 'Productos', 'productos'
     WHERE NOT EXISTS (SELECT 1 FROM secciones WHERE clave = 'productos');
@@ -152,12 +199,12 @@ INSERT INTO secciones (nombre, clave) SELECT 'Usuarios', 'usuarios'
 INSERT INTO secciones (nombre, clave) SELECT 'Perfiles', 'perfiles'
     WHERE NOT EXISTS (SELECT 1 FROM secciones WHERE clave = 'perfiles');
 
-INSERT INTO perfiles (nombre, activo) SELECT 'Administrador', 1
-    WHERE NOT EXISTS (SELECT 1 FROM perfiles WHERE nombre = 'Administrador');
-INSERT INTO perfiles (nombre, activo) SELECT 'Moderador', 1
-    WHERE NOT EXISTS (SELECT 1 FROM perfiles WHERE nombre = 'Moderador');
+INSERT INTO perfiles (id, nombre, activo) SELECT 1, 'Administrador', 1
+    WHERE NOT EXISTS (SELECT 1 FROM perfiles WHERE id = 1 OR nombre = 'Administrador');
+INSERT INTO perfiles (id, nombre, activo) SELECT 2, 'Moderador', 1
+    WHERE NOT EXISTS (SELECT 1 FROM perfiles WHERE id = 2 OR nombre = 'Moderador');
 
-/* Resolver ids REALES por clave natural (nunca se asumen 1..6 / 1..2). */
+/* Resolver ids por clave natural (nombre/clave reales de cada fila). */
 SET @admin_id = (SELECT id FROM perfiles WHERE nombre = 'Administrador');
 SET @mod_id = (SELECT id FROM perfiles WHERE nombre = 'Moderador');
 SET @sec_productos = (SELECT id FROM secciones WHERE clave = 'productos');
@@ -187,20 +234,21 @@ WHERE @admin_id IS NOT NULL AND @mod_id IS NOT NULL
   AND @sec_usuarios IS NOT NULL AND @sec_perfiles IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM perfil_seccion);
 
-/* Usuarios de prueba: solo si el email aun no existe (una cuenta ya creada
-   o modificada jamas se sobrescribe) y con el perfil resuelto por nombre.
+/* Usuarios de prueba: ids semilla 1/2; solo si ni el id ni el email existen
+   (una cuenta ya creada, renombrada o con otra contraseña jamas se pisa ni
+   se duplica) y con el perfil resuelto por nombre.
    password = hash bcrypt (PASSWORD_DEFAULT). Claves demo en el README. */
-INSERT INTO usuarios (nombre, email, password, perfil_id, activo)
-SELECT 'Administrador', 'admin@cityfarmac.test',
+INSERT INTO usuarios (id, nombre, email, password, perfil_id, activo)
+SELECT 1, 'Administrador', 'admin@cityfarmac.test',
        '$2y$10$btDPXjWdtMNHzhqHXu7f.Ojw1rbgkcg2nrnkrYcYFidCNTrXwngkG', @admin_id, 1
 WHERE @admin_id IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM usuarios WHERE email = 'admin@cityfarmac.test');
+  AND NOT EXISTS (SELECT 1 FROM usuarios WHERE id = 1 OR email = 'admin@cityfarmac.test');
 
-INSERT INTO usuarios (nombre, email, password, perfil_id, activo)
-SELECT 'Moderador', 'moderador@cityfarmac.test',
+INSERT INTO usuarios (id, nombre, email, password, perfil_id, activo)
+SELECT 2, 'Moderador', 'moderador@cityfarmac.test',
        '$2y$10$IHrEGxWLdk3Eb/CqWUqhquAW7GTB4/XHIvev4JrkZ76F3JDbYvfS6', @mod_id, 1
 WHERE @mod_id IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM usuarios WHERE email = 'moderador@cityfarmac.test');
+  AND NOT EXISTS (SELECT 1 FROM usuarios WHERE id = 2 OR email = 'moderador@cityfarmac.test');
 
 COMMIT;
 

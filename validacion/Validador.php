@@ -66,6 +66,23 @@ class Validador
         return true;
     }
 
+    // Error de contraseña nueva (alta o cambio), o null si es válida.
+    // Obligatoria (string), mínimo 8 caracteres, máximo 72 BYTES (límite bcrypt:
+    // más allá de 72 bytes bcrypt ignora el resto; se rechaza, nunca se recorta).
+    public static function errorPassword($password): ?string
+    {
+        if (!is_string($password) || $password === '') {
+            return 'La contraseña es obligatoria.';
+        }
+        if (mb_strlen($password, 'UTF-8') < 8) {
+            return 'La contraseña debe tener al menos 8 caracteres.';
+        }
+        if (strlen($password) > 72) {
+            return 'La contraseña no puede superar los 72 bytes.';
+        }
+        return null;
+    }
+
     // true si ambos valores son string y coinciden exactamente (p. ej. confirmación de clave).
     public static function confirmacionCoincide($valor, $confirmacion): bool
     {

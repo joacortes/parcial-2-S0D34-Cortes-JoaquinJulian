@@ -41,14 +41,9 @@ class RegistroValidador
         }
 
         // Contraseña: obligatoria (string), mínimo 8 caracteres, máximo 72 BYTES (bcrypt).
-        if (!is_string($password) || $password === '') {
-            $errores['password'] = 'La contraseña es obligatoria.';
-        } elseif (mb_strlen($password, 'UTF-8') < 8) {
-            $errores['password'] = 'La contraseña debe tener al menos 8 caracteres.';
-        } elseif (strlen($password) > 72) {
-            // strlen cuenta bytes: bcrypt ignora todo lo que pasa de 72 bytes.
-            // Se rechaza explícitamente en lugar de recortar en silencio.
-            $errores['password'] = 'La contraseña no puede superar los 72 bytes.';
+        $errorPassword = Validador::errorPassword($password);
+        if ($errorPassword !== null) {
+            $errores['password'] = $errorPassword;
         }
 
         // Confirmación: debe coincidir exactamente (si la clave no es string, no coincide).

@@ -231,7 +231,7 @@ Para `marcas`, `UNIQUE(nombre)` + validación en app.
 12. **`usuarios.perfil_id` NULL** = usuario recién registrado sin acceso a secciones hasta asignación explícita.
 13. **`password` = hash** bcrypt (`PASSWORD_DEFAULT`, `VARCHAR(255)`); los usuarios de prueba del seed llevan hashes ya generados y sus claves demo se documentan solo en el README.
 14. **Índice por IP** en `comentarios(ip, fecha_creacion)` (común, no único) preparado para la futura regla diaria; la migración lo crea solo si falta.
-15. Base actualizable con `sql/migracion-instancia3.sql` (idempotente: siembra por clave natural con ids resueltos desde la BD —sin `INSERT IGNORE`, para no silenciar conflictos— y no sobrescribe datos ya modificados; documentado que el DDL de MySQL hace commit implícito y la migración completa no es atómica).
+15. Base actualizable con `sql/migracion-instancia3.sql` (idempotente: siembra por clave natural —sin `INSERT IGNORE`, para no silenciar conflictos— con **ids semilla 1/2** como identidad de perfiles/usuarios demo, de modo que renombrarlos no los recrea al reejecutar; las FK se resuelven por clave/nombre reales y no sobrescribe datos ya modificados; documentado que el DDL de MySQL hace commit implícito y la migración completa no es atómica).
 
 ## Aclaración sobre imagen/PDF
 Este `DER.md` contiene el **Mermaid** y el **diccionario de datos**. La versión en imagen se genera **`docs/DER.svg`** con `@mermaid-js/mermaid-cli`. **Si no se puede generar imagen/PDF sin instalar dependencias, se informa**; `docs/DER.md` (Mermaid) es la fuente. Ver mensaje de la tarea.

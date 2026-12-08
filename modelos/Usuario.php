@@ -51,6 +51,41 @@ class Usuario
         return $u === false ? null : $u;
     }
 
+    // Listado para el ABM: SIN la columna password (el hash nunca sale a la vista).
+    public function obtenerTodos(): array
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT u.id, u.nombre, u.email, u.perfil_id, u.activo, p.nombre AS perfil_nombre
+             FROM usuarios u LEFT JOIN perfiles p ON p.id = u.perfil_id
+             ORDER BY u.id'
+        );
+        $stmt->execute();
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /*
+     * Cantidad de administradores EFECTIVOS: usuarios activos cuyo perfil activo
+     * tiene AMBAS secciones de gestión (usuarios y perfiles). Se usa para comprobar
+     * que el sistema nunca quede sin capacidad de administración (Tarea 42).
+     */
+    public function contarAdministradoresActivos(): int
+    {
+        $stmt = $this->pdo->prepare(
+            "SELECT COUNT(*) FROM (
+                 SELECT u.id
+                 FROM usuarios u
+                 JOIN perfiles p ON p.id = u.perfil_id
+                 JOIN perfil_seccion ps ON ps.perfil_id = p.id
+                 JOIN secciones s ON s.id = ps.seccion_id
+                 WHERE u.activo = 1 AND p.activo = 1 AND s.clave IN ('usuarios', 'perfiles')
+                 GROUP BY u.id
+                 HAVING COUNT(DISTINCT s.clave) = 2
+             ) AS administradores"
+        );
+        $stmt->execute();
+        return (int) $stmt->fetchColumn();
+    }
+
     // ¿Ya existe ese email (excluyendo opcionalmente un usuario al modificar)?
     public function existeEmail($email, $idExcluir = null): bool
     {
@@ -68,23 +103,28 @@ class Usuario
     }
 
     /*
-     * crear($nombre, $email, $passwordHash): alta de usuario REGISTRADO.
-     * Siempre nace con perfil_id NULL y activo=1: ningún campo POST puede
-     * asignarle perfil ni estado. $passwordHash debe ser un hash ya generado
-     * (password_hash); el texto plano jamás llega al modelo.
+     * crear($nombre, $email, $passwordHash, $perfilId = null): alta de usuario.
+     * El registro PÚBLICO no pasa perfil (nace con perfil_id NULL y activo=1,
+     * decida lo que decida el POST). El ABM autenticado puede pasar un perfil
+     * existente ya validado por su validador/controlador. $passwordHash debe
+     * ser un hash ya generado (password_hash); el texto plano jamás llega acá.
      * Un email duplicado por condición de carrera propaga PDOException (23000).
      */
-    public function crear($nombre, $email, $passwordHash): bool
+    public function crear($nombre, $email, $passwordHash, $perfilId = null): bool
     {
         if (!is_string($nombre) || trim($nombre) === '' || mb_strlen(trim($nombre), 'UTF-8') > 100) return false;
         if (!is_string($email) || trim($email) === '' || mb_strlen(trim($email), 'UTF-8') > 150
             || filter_var(trim($email), FILTER_VALIDATE_EMAIL) === false) return false;
         if (!is_string($passwordHash) || $passwordHash === '' || strlen($passwordHash) > 255) return false;
+        if ($perfilId !== null) {
+            $perfilId = Validador::idPositivo($perfilId);
+            if ($perfilId === null || !$this->perfilExiste($perfilId)) return false;
+        }
 
         $stmt = $this->pdo->prepare(
-            'INSERT INTO usuarios (nombre, email, password, perfil_id, activo) VALUES (?, ?, ?, NULL, 1)'
+            'INSERT INTO usuarios (nombre, email, password, perfil_id, activo) VALUES (?, ?, ?, ?, 1)'
         );
-        return $stmt->execute([trim($nombre), trim($email), $passwordHash]);
+        return $stmt->execute([trim($nombre), trim($email), $passwordHash, $perfilId]);
     }
 
     /* --- Métodos reutilizables para el futuro ABM (sin interfaz todavía) --- */
