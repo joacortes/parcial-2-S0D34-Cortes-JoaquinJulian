@@ -147,6 +147,7 @@ class ProductoControlador
         $categoriaForm = Validador::idPositivo($_POST['categoria_id'] ?? null);
         $subcategoriaForm = Validador::idPositivo($_POST['subcategoria_id'] ?? null);
         $destacadoForm = (isset($_POST['destacado']) && (string) $_POST['destacado'] === '1') ? 1 : 0;
+        $imagenForm = '';   // en el alta no hay imagen previa; en modificar se completa abajo
 
         $errores = [];
         $editarId = null;
