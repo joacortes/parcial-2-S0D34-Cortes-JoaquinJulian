@@ -5,17 +5,16 @@
 // Solo aprobar/desaprobar (aprobado). No se crea, no se edita texto/email/ranking/fecha/ip, no se borra.
 // PRG + flash en sesión. Protección CSRF en todo POST. ids estrictos. errores PDOException + RuntimeException.
 
-session_start();
+require_once __DIR__ . '/../nucleo/Sesion.php';
+require_once __DIR__ . '/../nucleo/Csrf.php';
+require_once __DIR__ . '/../validacion/Validador.php';
+Sesion::iniciar();
 
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../modelos/Comentario.php';
 require_once __DIR__ . '/../modelos/Producto.php';
 
-// ---- token CSRF ----
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
-$csrfToken = $_SESSION['csrf_token'];
+$csrfToken = Csrf::token();
 
 // ---- filtros (GET estricto) ----
 $filtroProducto = idValido($_GET['producto'] ?? null);
@@ -32,11 +31,11 @@ try {
     $comentario = new Comentario();
     $producto = new Producto();
 
-    // flash
-    if (isset($_SESSION['flash_mensaje'])) {
-        $mensaje = $_SESSION['flash_mensaje'];
-        $tipo = isset($_SESSION['flash_tipo']) ? $_SESSION['flash_tipo'] : 'exito';
-        unset($_SESSION['flash_mensaje'], $_SESSION['flash_tipo']);
+    // ---- mensaje flash tras un redirect (PRG), centralizado en Sesion ----
+    $flash = Sesion::recuperarFlash();
+    if ($flash !== null) {
+        $mensaje = $flash['mensaje'];
+        $tipo = $flash['tipo'];
     }
 
     // ---- procesar POST (aprobar/desaprobar) ----
@@ -50,8 +49,7 @@ try {
         $base = (isset($base_url) ? $base_url : '') . '/admin/comentarios.php' . filtroQuery($fProducto, $fEstado);
 
         // CSRF ANTES de modificar
-        $tokenCsrf = $_POST['csrf_token'] ?? null;
-        $csrfOk = is_string($tokenCsrf) && !is_array($tokenCsrf) && hash_equals($_SESSION['csrf_token'], $tokenCsrf);
+        $csrfOk = Csrf::validar($_POST['csrf_token'] ?? null);
 
         if (!$csrfOk) {
             http_response_code(403);   // token CSRF inválido/ausente; sin escritura; mantiene alerta de error; no altera PRG
@@ -168,10 +166,7 @@ $esc = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 // id estricto: entero positivo; rechaza arrays/bool/null/no numérico/junk; FILTER_VALIDATE_INT; sin cast silencioso.
 function idValido($valor): ?int
 {
-    if ($valor === null || is_array($valor) || is_bool($valor)) return null;
-    if (!is_int($valor) && !is_string($valor)) return null;
-    $n = filter_var($valor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    return $n === false ? null : $n;
+    return Validador::idPositivo($valor);   // regla centralizada en validacion/Validador
 }
 
 function filtroQuery(?int $producto, string $estado): string
@@ -185,8 +180,7 @@ function filtroQuery(?int $producto, string $estado): string
 // guarda mensaje flash, redirecciona (PRG) y corta
 function flash(string $mensaje, string $tipo, string $base): void
 {
-    $_SESSION['flash_mensaje'] = $mensaje;
-    $_SESSION['flash_tipo'] = $tipo;
+    Sesion::flash($mensaje, $tipo);   // centralizado en nucleo/Sesion
     header('Location: ' . $base);
     exit;
 }

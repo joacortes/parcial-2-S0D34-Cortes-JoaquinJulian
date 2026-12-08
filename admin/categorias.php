@@ -8,16 +8,14 @@
 // Identificadores estrictos: sin cast silencioso, rechazando arrays; estado estricto 0/1.
 // Errores: se capturan PDOException (consultas) y RuntimeException (ej. conexión de database()).
 
-session_start();
+require_once __DIR__ . '/../nucleo/Sesion.php';
+require_once __DIR__ . '/../nucleo/Csrf.php';
+Sesion::iniciar();
 
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../modelos/Categoria.php';
 
-// ---- token CSRF (sesión existente; no es autenticación) ----
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
-$csrfToken = $_SESSION['csrf_token'];
+$csrfToken = Csrf::token();
 
 // valores por defecto del formulario
 $nombreForm = '';
@@ -33,11 +31,11 @@ $filas = []; $principales = []; $padre = null; $padreId = null;
 try {
     $categoria = new Categoria();   // database() puede lanzar RuntimeException
 
-    // ---- mensaje flash tras un redirect (PRG) ----
-    if (isset($_SESSION['flash_mensaje'])) {
-        $mensaje = $_SESSION['flash_mensaje'];
-        $tipo = isset($_SESSION['flash_tipo']) ? $_SESSION['flash_tipo'] : 'exito';
-        unset($_SESSION['flash_mensaje'], $_SESSION['flash_tipo']);
+    // ---- mensaje flash tras un redirect (PRG), centralizado en Sesion ----
+    $flash = Sesion::recuperarFlash();
+    if ($flash !== null) {
+        $mensaje = $flash['mensaje'];
+        $tipo = $flash['tipo'];
     }
 
     // ---- contexto: listado de principales o de subcategorías (GET estricto) ----
@@ -53,10 +51,7 @@ try {
         $base = redirect_base($volverPadre);
 
         // ==== protección CSRF: validar token ANTES de cualquier modificación ====
-        $tokenCsrf = $_POST['csrf_token'] ?? null;
-        $csrfOk = is_string($tokenCsrf)
-               && !is_array($tokenCsrf)
-               && hash_equals($_SESSION['csrf_token'], $tokenCsrf);
+        $csrfOk = Csrf::validar($_POST['csrf_token'] ?? null);
 
         if (!$csrfOk) {
             http_response_code(403);   // token CSRF inválido/ausente; sin escritura; mantiene alerta de error; no altera PRG
@@ -356,8 +351,7 @@ function validarNombre(string $nombre, Categoria $categoria, ?int $padreId, ?int
 // guarda mensaje flash, redirecciona (PRG) y corta
 function flash(string $mensaje, string $tipo, string $base): void
 {
-    $_SESSION['flash_mensaje'] = $mensaje;
-    $_SESSION['flash_tipo'] = $tipo;
+    Sesion::flash($mensaje, $tipo);   // centralizado en nucleo/Sesion
     header('Location: ' . $base);
     exit;
 }

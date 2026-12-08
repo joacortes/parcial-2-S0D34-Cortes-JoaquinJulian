@@ -60,17 +60,25 @@ cd <carpeta-del-proyecto>
 4. **Seeds mínimos:** 3+ categorías principales + 2 subcategorías cada una, 5+ marcas, 20+ productos (destacados/no, activos/no), 30 comentarios (aprobados + pendientes); incluye inactivos para reglas de visibilidad. Imágenes seed versionadas en `assets/img`. Instancia 3: 6 secciones, perfiles Administrador/Moderador, 7 permisos y 2 usuarios de prueba (ver «Usuarios de prueba» abajo).
    - **Base ya existente (Instancia 2):** en lugar de recrearla, importar **`sql/migracion-instancia3.sql`** sobre la base seleccionada. Es idempotente: las tablas/datos existentes no se modifican y los datos iniciales no sobrescriben cambios posteriores (ver el encabezado de ese script).
 
-### 5. Conexión `config/database.php`
-Editar **`config/database.php`** (`database()`). Valores locales por defecto:
+### 5. Configuración del entorno y conexión PDO
+Las credenciales **ya no están en el código**: `config/database.php` las obtiene de **`config/entorno.php`**, con esta prioridad: **1)** variables de entorno del sistema/servidor, **2)** archivo local **`config/local.php`** (ignorado por Git), **3)** valores por defecto de Laragon/XAMPP.
+
+1. **En Laragon (forma simple):** copiar el ejemplo versionado y dejar los valores locales:
+   ```bash
+   copy config\local.php.example config\local.php
+   ```
+   `config/local.php` trae por defecto `localhost:3306`, base `city_farmac`, usuario `root` y contraseña **vacía** (válida en Laragon/XAMPP local). Si la base se llama distinto, cambiar solo **`DB_NAME`** ahí.
+2. **Con variables de entorno** (servidor real o `SetEnv` de Apache): definir `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `APP_ENV` y `APP_TIMEZONE`. Tienen prioridad sobre `config/local.php`. Una contraseña vacía definida a propósito (`DB_PASSWORD=`) se respeta: vacío ≠ inexistente.
+3. ⚠️ **Nunca versionar credenciales reales:** `config/local.php` está en `.gitignore`; los errores de conexión muestran un mensaje genérico, sin credenciales ni detalles técnicos.
+
 ```php
-$host='localhost'; $port=3306; $dbname='city_farmac'; $user='root'; $password=''; $charset='utf8mb4';
-new PDO("mysql:host=...;port=...;dbname=city_farmac;charset=utf8mb4", $user, $password, [
-    PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,
-    PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
+// config/database.php (resumen)
+new PDO("mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4", $user, $password, [
+    PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,
     PDO::ATTR_EMULATE_PREPARES=>false,
 ]);
 ```
-**`PDOException` + `RuntimeException`.** Sin secretos en vistas. No se modifica `config/config.php`.
+**`PDOException` + `RuntimeException`.** Sin secretos en vistas. No se modifica `config/config.php` (la ruta base sigue calculándose sola). Zona horaria de la aplicación: `APP_TIMEZONE` (por defecto `America/Argentina/Buenos_Aires`). El futuro servicio de correo leerá `MAIL_MODE`/`MAIL_FROM` (ver ejemplo; todavía no se consume).
 
 ### 6. Ruta base
 `config/config.php` calcula **`$base_url`** dinámicamente (`__DIR__`,`realpath`,`DOCUMENT_ROOT`, separadores `\`/`/`, barra final, case, pertenencia; sin nombre fijo). Enlaces CSS/JS/imágenes con `$base_url`.
@@ -106,7 +114,15 @@ new PDO("mysql:host=...;port=...;dbname=city_farmac;charset=utf8mb4", $user, $pa
 ├── alert.php                 # componente éxito/error reutilizable
 ├── config/
 │   ├── config.php            # $base_url dinámico
-│   └── database.php          # conexión PDO única (database())
+│   ├── entorno.php           # configValor(): env > config/local.php > defecto (+ timezone)
+│   ├── local.php.example     # ejemplo versionado (copiar a local.php, ignorado por Git)
+│   └── database.php          # conexión PDO única (database()) desde entorno.php
+├── nucleo/
+│   ├── Sesion.php            # sesión + flash PRG centralizados
+│   └── Csrf.php              # token CSRF (random_bytes + hash_equals)
+├── validacion/
+│   ├── Validador.php         # reglas básicas reutilizables
+│   └── ProductoValidador.php # validación de productos: acumula todos los errores
 ├── sql/
 │   ├── esquema.sql           # estructura completa 8 tablas (MySQL 8.4 / MariaDB 10.4)
 │   ├── seed.sql              # datos de prueba (incl. usuarios Instancia 3)

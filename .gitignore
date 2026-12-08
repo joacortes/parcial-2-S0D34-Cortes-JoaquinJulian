@@ -20,6 +20,7 @@ docs/Instancia-3-Autenticacion-perfiles-y-arquitectura.pdf
 *.pem
 config/database.local.php
 config/config.local.php
+config/local.php
 
 # --- Configuraciones personales de IDE / editor ---
 .vscode/

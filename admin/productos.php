@@ -7,7 +7,10 @@
 // Imagen: selector de archivos EXISTENTES en assets/img (validado); sin subida física todavía.
 // (Acceso a comentarios del producto: PENDIENTE hasta el módulo de comentarios.)
 
-session_start();
+require_once __DIR__ . '/../nucleo/Sesion.php';
+require_once __DIR__ . '/../nucleo/Csrf.php';
+require_once __DIR__ . '/../validacion/Validador.php';
+Sesion::iniciar();
 
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../modelos/Producto.php';
@@ -16,11 +19,7 @@ require_once __DIR__ . '/../modelos/Marca.php';
 require_once __DIR__ . '/../inc/imagenes.php';
 require_once __DIR__ . '/../validacion/ProductoValidador.php';
 
-// ---- token CSRF ----
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
-$csrfToken = $_SESSION['csrf_token'];
+$csrfToken = Csrf::token();
 
 // ---- filtros (GET estricto) ----
 $filtroCategoria = idValido($_GET['categoria'] ?? null);
@@ -53,11 +52,11 @@ try {
     $categorias = $categoria->obtenerTodas();          // para selects (incl. inactivas en admin)
     $marcas = $marca->obtenerTodas();
 
-    // flash
-    if (isset($_SESSION['flash_mensaje'])) {
-        $mensaje = $_SESSION['flash_mensaje'];
-        $tipo = isset($_SESSION['flash_tipo']) ? $_SESSION['flash_tipo'] : 'exito';
-        unset($_SESSION['flash_mensaje'], $_SESSION['flash_tipo']);
+    // ---- mensaje flash tras un redirect (PRG), centralizado en Sesion ----
+    $flash = Sesion::recuperarFlash();
+    if ($flash !== null) {
+        $mensaje = $flash['mensaje'];
+        $tipo = $flash['tipo'];
     }
 
     // subcategorías de la categoría principal seleccionada (filtro)
@@ -79,8 +78,7 @@ try {
         $base = (isset($base_url) ? $base_url : '') . '/admin/productos.php' . filtroQuery($fCategoria, $fSubcategoria);
 
         // CSRF ANTES de modificar
-        $tokenCsrf = $_POST['csrf_token'] ?? null;
-        $csrfOk = is_string($tokenCsrf) && !is_array($tokenCsrf) && hash_equals($_SESSION['csrf_token'], $tokenCsrf);
+        $csrfOk = Csrf::validar($_POST['csrf_token'] ?? null);
 
         if (!$csrfOk) {
             http_response_code(403);   // token CSRF inválido/ausente; sin escritura; mantiene alerta de error; no altera PRG
@@ -428,10 +426,7 @@ $esc = fn($v) => htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
 
 function idValido($valor): ?int
 {
-    if ($valor === null || is_array($valor) || is_bool($valor)) return null;
-    if (!is_int($valor) && !is_string($valor)) return null;
-    $n = filter_var($valor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-    return $n === false ? null : $n;
+    return Validador::idPositivo($valor);   // regla centralizada en validacion/Validador
 }
 
 function leerTexto($valor): string
@@ -452,8 +447,7 @@ function filtroQuery(?int $categoria, ?int $subcategoria): string
 
 function flash(string $mensaje, string $tipo, string $base): void
 {
-    $_SESSION['flash_mensaje'] = $mensaje;
-    $_SESSION['flash_tipo'] = $tipo;
+    Sesion::flash($mensaje, $tipo);   // centralizado en nucleo/Sesion
     header('Location: ' . $base);
     exit;
 }

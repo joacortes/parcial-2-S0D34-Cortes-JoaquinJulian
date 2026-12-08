@@ -5,8 +5,11 @@
 // pedida en la devolución del parcial 2: listar todos juntos para corregir de una sola vez).
 // Cada campo se valida de forma independiente; los chequeos dependientes (subcategoría
 // perteneciente a la principal) solo corren si los datos relacionados ya son válidos.
-// No hace SQL propio: pide existencia/pertenencia a Categoria y Marca (modelos).
-// No persiste nada: Producto conserva su validación defensiva (datosValidos) como segunda capa.
+// Las reglas básicas vienen de Validador (Tarea 40); aquí solo se componen y se agregan
+// los chequeos contra la BD vía Categoria/Marca. No persiste nada: Producto conserva
+// su validación defensiva (datosValidos) como segunda capa.
+
+require_once __DIR__ . '/Validador.php';
 
 class ProductoValidador
 {
@@ -29,28 +32,27 @@ class ProductoValidador
     {
         $errores = [];
 
-        // ---- nombre: obligatorio, máx. 150 (misma regla que el modelo) ----
+        // ---- nombre: obligatorio, máx. 150 (misma restricción que siempre) ----
         $nombre = $datos['nombre'] ?? '';
-        if (!is_string($nombre) || trim($nombre) === '') {
+        if (!Validador::noVacio($nombre)) {
             $errores['nombre'] = 'El nombre es obligatorio.';
-        } elseif (mb_strlen(trim($nombre), 'UTF-8') > 150) {
+        } elseif (!Validador::longitudMaxima(trim($nombre), 150)) {
             $errores['nombre'] = 'El nombre no puede superar los 150 caracteres.';
         }
 
         // ---- descripción: obligatoria (no vacía ni solo espacios) ----
-        $descripcion = $datos['descripcion'] ?? '';
-        if (!is_string($descripcion) || trim($descripcion) === '') {
+        if (!Validador::noVacio($datos['descripcion'] ?? '')) {
             $errores['descripcion'] = 'La descripción es obligatoria (no puede estar vacía ni contener solo espacios).';
         }
 
         // ---- modelo: opcional; si viene, máx. 100 ----
         $modelo = $datos['modelo'] ?? '';
-        if (is_string($modelo) && $modelo !== '' && mb_strlen(trim($modelo), 'UTF-8') > 100) {
+        if (is_string($modelo) && $modelo !== '' && !Validador::longitudMaxima(trim($modelo), 100)) {
             $errores['modelo'] = 'El modelo no puede superar los 100 caracteres.';
         }
 
         // ---- precio: numérico > 0, máx. DECIMAL(10,2), hasta 2 decimales, sin notación científica ----
-        if (!$this->precioValido($datos['precio'] ?? null)) {
+        if (!Validador::precioValido($datos['precio'] ?? null)) {
             $errores['precio'] = 'Precio inválido. Debe ser numérico, mayor que 0, máximo 99999999.99, con hasta 2 decimales y sin notación científica.';
         }
 
@@ -67,17 +69,14 @@ class ProductoValidador
             $errores['categoria_id'] = 'Categoría inexistente.';
         }
 
-        // ---- subcategoría: chequeo DEPENDIENTE. Solo si la principal es válida
-        //      (si la principal no existe, el error ya quedó en categoria_id y
-        //      no tiene sentido exigir pertenencia contra algo inválido). ----
+        // ---- subcategoría: chequeo DEPENDIENTE. Solo si la principal es válida ----
         $subcategoriaId = $datos['subcategoria_id'] ?? null;
         if ($subcategoriaId !== null && $categoriaValida && !$this->subPertenece($subcategoriaId, $categoriaId)) {
             $errores['subcategoria_id'] = 'Subcategoría inexistente o no pertenece a la categoría seleccionada.';
         }
 
         // ---- destacado: estricto 0/1 ----
-        $destacado = $datos['destacado'] ?? 0;
-        if (!($destacado === 0 || $destacado === 1)) {
+        if (Validador::booleano01($datos['destacado'] ?? 0) === null) {
             $errores['destacado'] = 'Destacado inválido.';
         }
 
@@ -89,19 +88,5 @@ class ProductoValidador
     {
         $c = $this->categoria->obtenerPorId($sub);
         return $c !== null && $c['categoria_padre_id'] !== null && (int) $c['categoria_padre_id'] === $padre;
-    }
-
-    // Misma regla de precio que Producto (capa defensiva en el modelo).
-    // Rechaza bool/array/no numérico/notación científica; > 0; <= 99999999.99; máx. 2 decimales.
-    private function precioValido($precio): bool
-    {
-        if (is_bool($precio) || is_array($precio) || $precio === null) return false;
-        if (!is_numeric($precio)) return false;
-        if (preg_match('/[eE]/', (string) $precio)) return false;
-        $n = filter_var($precio, FILTER_VALIDATE_FLOAT);
-        if ($n === false || !is_finite($n)) return false;
-        if ($n <= 0 || $n > 99999999.99) return false;
-        if (abs($n - round($n, 2)) > 0.0000001) return false;
-        return true;
     }
 }

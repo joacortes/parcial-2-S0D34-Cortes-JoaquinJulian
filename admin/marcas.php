@@ -7,16 +7,15 @@
 // Identificadores estrictos; estado estricto 0/1. Errores PDOException + RuntimeException.
 // (Misma metodología que admin/categorias.php.)
 
-session_start();
+require_once __DIR__ . '/../nucleo/Sesion.php';
+require_once __DIR__ . '/../nucleo/Csrf.php';
+require_once __DIR__ . '/../validacion/Validador.php';
+Sesion::iniciar();
 
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../modelos/Marca.php';
 
-// ---- token CSRF (sesión existente; no es autenticación) ----
-if (empty($_SESSION['csrf_token'])) {
-    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
-}
-$csrfToken = $_SESSION['csrf_token'];
+$csrfToken = Csrf::token();
 
 $nombreForm = '';
 $editarId = null;
@@ -29,11 +28,11 @@ $filas = [];
 try {
     $marca = new Marca();   // database() puede lanzar RuntimeException
 
-    // ---- mensaje flash tras un redirect (PRG) ----
-    if (isset($_SESSION['flash_mensaje'])) {
-        $mensaje = $_SESSION['flash_mensaje'];
-        $tipo = isset($_SESSION['flash_tipo']) ? $_SESSION['flash_tipo'] : 'exito';
-        unset($_SESSION['flash_mensaje'], $_SESSION['flash_tipo']);
+    // ---- mensaje flash tras un redirect (PRG), centralizado en Sesion ----
+    $flash = Sesion::recuperarFlash();
+    if ($flash !== null) {
+        $mensaje = $flash['mensaje'];
+        $tipo = $flash['tipo'];
     }
 
     // ---- procesar POST (acciones que modifican datos) ----
@@ -44,8 +43,7 @@ try {
         $base = (isset($base_url) ? $base_url : '') . '/admin/marcas.php';
 
         // ==== protección CSRF: validar token ANTES de cualquier modificación ====
-        $tokenCsrf = $_POST['csrf_token'] ?? null;
-        $csrfOk = is_string($tokenCsrf) && !is_array($tokenCsrf) && hash_equals($_SESSION['csrf_token'], $tokenCsrf);
+        $csrfOk = Csrf::validar($_POST['csrf_token'] ?? null);
 
         if (!$csrfOk) {
             http_response_code(403);   // token CSRF inválido/ausente; sin escritura; mantiene alerta de error; no altera PRG
@@ -232,17 +230,7 @@ require_once __DIR__ . '/inc/sidebar.php';
 // id estricto: entero positivo; rechaza arrays/bool/null/no numérico/junk; SIN cast silencioso. null si inválido.
 function idValido($valor): ?int
 {
-    if ($valor === null || is_array($valor) || is_bool($valor)) {
-        return null;
-    }
-    if (!is_int($valor) && !is_string($valor)) {
-        return null;
-    }
-
-    // FILTER_VALIDATE_INT + min_range=1: rechaza '1.5','1e3','1abc','xyz','+1','-1','0' y DESBORDAMIENTOS; sin cast silencioso.
-    $n = filter_var($valor, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-
-    return $n === false ? null : $n;
+    return Validador::idPositivo($valor);   // regla centralizada en validacion/Validador
 }
 
 function leerNombre($valor): string
@@ -268,8 +256,7 @@ function validarNombre(string $nombre, Marca $marca, ?int $idExcluir): ?string
 // guarda mensaje flash, redirecciona (PRG) y corta
 function flash(string $mensaje, string $tipo, string $base): void
 {
-    $_SESSION['flash_mensaje'] = $mensaje;
-    $_SESSION['flash_tipo'] = $tipo;
+    Sesion::flash($mensaje, $tipo);   // centralizado en nucleo/Sesion
     header('Location: ' . $base);
     exit;
 }

@@ -1,0 +1,21 @@
+<?php
+
+// config/local.php.example — EJEMPLO versionado de configuración local.
+// Copiar a config/local.php y ajustar los valores. config/local.php está ignorado
+// por Git y NUNCA debe versionarse: puede contener credenciales reales.
+// Las variables de entorno del sistema/servidor tienen prioridad sobre este archivo
+// (ver config/entorno.php). Los valores de abajo son los habituales en Laragon/XAMPP.
+
+return [
+    'DB_HOST'     => 'localhost',
+    'DB_PORT'     => '3306',
+    'DB_NAME'     => 'city_farmac',   // debe coincidir con la base creada (cualquier nombre)
+    'DB_USER'     => 'root',
+    'DB_PASSWORD' => '',              // vacío en Laragon/XAMPP local; definir uno real fuera de demo
+    'APP_ENV'     => 'local',
+    'APP_TIMEZONE' => 'America/Argentina/Buenos_Aires',
+
+    // Futuro servicio de correo (Tarea posterior): todavía no se consume.
+    // 'MAIL_MODE' => 'log',          // log | mail
+    // 'MAIL_FROM' => 'no-reply@cityfarmac.test',
+];
