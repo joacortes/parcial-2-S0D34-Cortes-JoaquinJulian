@@ -7,6 +7,7 @@
 // JOIN con `productos` para el nombre del producto (incluye productos inactivos). No se concatenan valores en SQL.
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../validacion/Validador.php';
 
 class Comentario
 {
@@ -137,6 +138,42 @@ class Comentario
         $stmt->execute([$productoId]);
 
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /*
+     * crearPendiente($productoId, $email, $comentario, $ranking, $ip, $fechaCreacion):
+     * alta de comentario PÚBLICO siempre pendiente (aprobado=0). La fecha se pasa
+     * ya calculada por el servicio con la zona horaria de la aplicación, para que
+     * lo almacenado y el intervalo diario consultado sean coherentes entre sí.
+     * Pensado para ejecutarse dentro de la transacción del servicio.
+     */
+    public function crearPendiente($productoId, $email, $comentario, $ranking, $ip, $fechaCreacion): bool
+    {
+        $productoId = $this->idValido($productoId);
+        $ranking = Validador::enteroEnRango($ranking, 1, 5);
+        if ($productoId === null || $ranking === null) return false;
+        if (!is_string($email) || trim($email) === '' || mb_strlen(trim($email), 'UTF-8') > 150) return false;
+        if (!is_string($comentario) || trim($comentario) === '' || mb_strlen(trim($comentario), 'UTF-8') > 1000) return false;
+        if (!is_string($ip) || $ip === '' || mb_strlen($ip, 'UTF-8') > 45) return false;
+        if (!is_string($fechaCreacion) || !preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $fechaCreacion)) return false;
+
+        $stmt = $this->pdo->prepare(
+            'INSERT INTO comentarios (producto_id, email, comentario, ranking, ip, aprobado, fecha_creacion)
+             VALUES (?, ?, ?, ?, ?, 0, ?)'
+        );
+        return $stmt->execute([$productoId, trim($email), trim($comentario), $ranking, $ip, $fechaCreacion]);
+    }
+
+    // Cantidad de comentarios (pendientes y aprobados) de una IP en [desde, hasta).
+    // Usa el índice idx_comentarios_ip_fecha (ip, fecha_creacion).
+    public function contarPorIpEnIntervalo($ip, string $desde, string $hasta): int
+    {
+        if (!is_string($ip) || $ip === '') return 0;
+        $stmt = $this->pdo->prepare(
+            'SELECT COUNT(*) FROM comentarios WHERE ip = ? AND fecha_creacion >= ? AND fecha_creacion < ?'
+        );
+        $stmt->execute([$ip, $desde, $hasta]);
+        return (int) $stmt->fetchColumn();
     }
 
     // --- helpers privados ---

@@ -1,0 +1,3 @@
+# Apache 2.4: denegar el acceso HTTP directo a este directorio interno.
+# El acceso legítimo es solo vía require/include desde PHP del lado del servidor.
+Require all denied

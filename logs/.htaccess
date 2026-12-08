@@ -1,0 +1,2 @@
+# Apache 2.4: denegar el acceso HTTP directo a los registros internos (correos).
+Require all denied

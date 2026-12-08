@@ -98,6 +98,12 @@ new PDO("mysql:host={$host};port={$port};dbname={$dbname};charset=utf8mb4", $use
 | `admin@cityfarmac.test` | `AdminDemo2026!` | Administrador | productos, categorias, marcas, comentarios, usuarios, perfiles |
 | `moderador@cityfarmac.test` | `Moderador2026!` | Moderador | comentarios (solo) |
 
+### Correo, comentarios públicos y contacto (Instancia 3)
+
+- **Servicio de correo (`servicios/CorreoServicio.php`):** en desarrollo/evaluación funciona en **modo log** (configurable con `MAIL_MODE`): cada correo queda registrado en **`logs/correos.log`** (ignorado por Git y bloqueado por HTTP con `logs/.htaccess`), con fecha/hora (zona `America/Argentina/Buenos_Aires`), destinatario, remitente, asunto y cuerpo. Para **comprobar los correos**, abrir ese archivo tras enviar un formulario. No se envía correo real a nadie en modo log; el modo `mail` usa la función `mail()` de PHP.
+- **Áreas de contacto:** la correspondencia área → destinatario vive en **`config/correo.php`** (`ventas@`, `administracion@`, `reclamos@cityfarmac.test`). El formulario envía la clave del área y el servidor resuelve el destinatario desde esa configuración; nunca desde el POST.
+- **Comentarios públicos:** quedan **pendientes de moderación** (no se publican ni cuentan en el ranking hasta aprobarlos desde el panel). **Límite: 1 comentario por IP por día calendario** (global a todo el sitio, zona `America/Argentina/Buenos_Aires`, IP tomada de `REMOTE_ADDR`, controlado en transacción serializable por `servicios/ComentarioServicio.php`). Al guardar se registra un correo de aviso al autor indicando que será revisado.
+
 ## Estructura de carpetas
 
 ```
